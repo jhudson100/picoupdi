@@ -1,0 +1,21 @@
+cmake_minimum_required(VERSION 3.13)
+include($ENV{PICO_SDK_PATH}/pico_sdk_init.cmake)
+project(picoupdi)
+pico_sdk_init()
+
+add_executable(picoupdi
+    main.c
+)
+
+target_link_libraries(picoupdi
+    pico_stdlib
+)
+
+#enable serial over usb
+pico_enable_stdio_usb(picoupdi 1)
+
+#disable serial over uart pins
+pico_enable_stdio_uart(picoupdi 0)
+
+#this creates the map, bin, hex, and uf2 files
+pico_add_extra_outputs(picoupdi)
