@@ -14,7 +14,19 @@ To get the tinyusb module:
     git checkout FETCH_HEAD
 
 Set env variable PICO_SDK_PATH to point to Pico SDK
-Create CMakeLists.txt file.
-Develop.
 
+Create minimal CMakeLists.txt file:
+
+
+Create minimal main.c:
+
+
+Build:
 cmake -S . -B build
+
+Flash using bootsel button
+
+From now on, it should be possible to flash without unplugging just using picotool
+(note that this only works if the C program on the pico used stdio_init_all)
+
+picotool load -f example.uf2
