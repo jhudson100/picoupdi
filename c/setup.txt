@@ -1,5 +1,6 @@
 Install arm gcc, cmake, openocd
 
+
 Get release of pico SDK:
     https://github.com/raspberrypi/pico-sdk/releases/download/2.3.1/pico-sdk-2.3.1.tar.gz
         Or select a different version if desired
@@ -13,8 +14,25 @@ To get the tinyusb module:
     git fetch --depth 1 origin 86ad6e56c1700e85f1c5678607a762cfe3aa2f47
     git checkout FETCH_HEAD
 
+
 Set env variable PICO_SDK_PATH to point to Pico SDK
+
+
+Get picotool:
+    https://github.com/raspberrypi/picotool
+Make sure PICO_SDK_PATH is set.
+Install libusb development package from distribution.
+Untar picotool
+cd into picotool directory
+mkdir build
+cd build
+cmake -DCMAKE_INSTALL_PREFIX=/usr/local/picotool ..
+make install
+
+For the project:
+
 Create CMakeLists.txt file.
+
 Develop.
 
 cmake -S . -B build
