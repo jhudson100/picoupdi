@@ -4,7 +4,6 @@
 #include "report.h"
 #include "delays.h"
 #include "pico/stdlib.h"
-#include "interrupt.h"
 
 #define DEFAULT_BAUD_RATE 38400
 BitDelayFunc bitTimeDelayFunc;
@@ -24,27 +23,27 @@ void guardTime(){
     bitTimeDelayFunc();
 }
 
-static inline
-void setOutput(BOOL high){
-    gpio_put(gpioNumber,high);
-    gpio_set_dir(gpioNumber,true);
-}
+//~ static inline
+//~ void setOutput(BOOL high){
+    //~ gpio_put(gpioNumber,high);
+    //~ gpio_set_dir(gpioNumber,true);
+//~ }
 
-static inline
-void setInput(){
-    //Set the updi pin to input mode
-    gpio_set_dir(gpioNumber,false);
-}
+//~ static inline
+//~ void setInput(){
+    //~ //Set the updi pin to input mode
+    //~ gpio_set_dir(gpioNumber,false);
+//~ }
 
-static inline
-void setLow(){
-    gpio_put(gpioNumber,false);
-}
+//~ static inline
+//~ void setLow(){
+    //~ gpio_put(gpioNumber,false);
+//~ }
 
-static inline
-void setHigh(){
-    gpio_put(gpioNumber,true);
-}
+//~ static inline
+//~ void setHigh(){
+    //~ gpio_put(gpioNumber,true);
+//~ }
 
 void sendBreak(){
     DEBUG("sendBreak()");
@@ -103,7 +102,7 @@ void sendByte(uint8_t b){
     //~ DEBUGU8U8("SENT/RECV",b,r);
     //~ return;
 
-    disableInterrupts();
+    
 
     setOutput(TRUE);
 
@@ -122,7 +121,7 @@ void sendByte(uint8_t b){
     setInput();
     bitTimeDelayFunc();
 
-    enableInterrupts();
+    
 
 }
 
@@ -172,7 +171,7 @@ uint8_t recvByte(){
         //~ TimeoutError("Timedout",err);
     //~ }
 
-    disableInterrupts();
+    
 
     setInput();
 
@@ -190,7 +189,7 @@ uint8_t recvByte(){
             errorLDCS=1;
             err = LDCS(0x01); //read error register
         }
-        enableInterrupts();
+        
         errorLDCS=0;
         TimeoutError("Timed out",err);
     }
@@ -232,7 +231,7 @@ uint8_t recvByte(){
 
     setUPDILED(FALSE);
 
-    enableInterrupts();
+    
 
     if(stop1 != 1 || stop2 != 1)
         FrameError("Stops", v,par, (stop1<<1) | stop2);
@@ -268,7 +267,7 @@ void waitAck(){
 uint32_t LD(PointerType ptrType, DataSize dataSize){
 
     DEBUG("LD");
-    disableInterrupts();
+    
     sendSync();
     uint8_t cmd = 0b0010'0000 | (ptrType<<2) | dataSize;
     sendByte(cmd);
@@ -278,13 +277,13 @@ uint32_t LD(PointerType ptrType, DataSize dataSize){
         tmp <<= (i*8);
         v |= tmp;
     }
-    enableInterrupts();
+    
     return v;
 }
 
 
 void ST(PointerType ptrType, DataSize dataSize, uint32_t data){
-    disableInterrupts();
+    
     //Store to memory location.
     //If data is two or three bytes, send lsByte first
     //~ DEBUG("ST");
@@ -304,43 +303,43 @@ void ST(PointerType ptrType, DataSize dataSize, uint32_t data){
     //~ DEBUG("STack?");
     waitAck();
     //~ DEBUG("ST!");
-    enableInterrupts();
+    
 }
 
 
 uint8_t LDCS(uint8_t addr){
     //load (read) control/status register
-    disableInterrupts();
+    
     sendSync();
     sendByte( 0b1000'0000 | addr );
     uint8_t d = recvByte();
-    enableInterrupts();
+    
     return d;
 }
 
 void STCS(uint8_t addr,uint8_t data){
     //store (write) control/status register
-    disableInterrupts();
+    
     sendSync();
     sendByte( 0b1100'0000 | addr );
     sendByte(data);
-    enableInterrupts();
+    
     //~ setInput();
 }
 
 void REPEAT_1(uint8_t count){
     //NOTE: Actual repeat value is count+1
     //(so repeat of 256 is denoted by count==255)
-    disableInterrupts();
+    
     sendSync();
     sendByte(0b1010'0000 | SIZE_BYTE);
     sendByte( count );
-    enableInterrupts();
+    
 }
 
 void enableUpdi(){
     //initialize updi system for communication
-    disableInterrupts();
+    
 
     sendBreak();
 
@@ -384,7 +383,7 @@ void enableUpdi(){
     sendBreak();
 
     DEBUG("connected");
-    enableInterrupts();
+    
 
     return;
 }
@@ -405,7 +404,7 @@ void ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
 
     //~ DEBUGU8("ST_REPEAT",lengthMinusOne);
 
-    disableInterrupts();
+    
 
     if( lengthMinusOne > 0 ){
         //~ DEBUG("REPEAT_1");
@@ -430,7 +429,7 @@ void ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
             ProtocolError("Send block ack",v);
     }
     //~ DEBUG("ST_REPEAT done");
-    enableInterrupts();
+    
 
 }
 
@@ -452,7 +451,7 @@ void LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
     // it's not expected that doing word receives would
     // improve the speed significantly.
 
-    disableInterrupts();
+    
 
     if(lengthMinusOne > 0 )
         REPEAT_1(lengthMinusOne);
@@ -469,7 +468,7 @@ void LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
         lengthMinusOne--;
     }
 
-    enableInterrupts();
+    
 
 }
 
@@ -485,7 +484,7 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
 
     //This assumes ST(PTR_ITSELF, ... ) has already been called.
 
-    disableInterrupts();
+    
 
     if(lengthMinusOne > 0 )
         REPEAT_1(lengthMinusOne);
@@ -526,7 +525,7 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
         lengthMinusOne--;
     }
 
-    enableInterrupts();
+    
 
     return badIndex;
 }
@@ -534,33 +533,33 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
 
 void KEY(const uint8_t key[8]){
 
-    disableInterrupts();
+    
     sendSync();
     sendByte( 0b1110'0000 );
     for(uint8_t i=0;i<8;++i){
         //~ DEBUGU8("KEY",key[i]);
         sendByte(key[i]);
     }
-    enableInterrupts();
+    
 
 }
 
 void SIB(uint8_t sib[16]){
 
-    disableInterrupts();
+    
     sendSync();
     sendByte( 0b1110'0101 );
     for(uint8_t i=0;i<16;++i){
         sib[i] = recvByte();
     }
-    enableInterrupts();
+    
 
 }
 
 void STS(uint32_t addr, uint8_t value){
     //~ DEBUG("STS");
 
-    disableInterrupts();
+    
     sendSync();
     //~ if( addr < 256 ){
         //~ DEBUG("BYTE ADDR");
@@ -592,7 +591,7 @@ void STS(uint32_t addr, uint8_t value){
         sendByte(value);
         waitAck();
     }
-    enableInterrupts();
+    
 }
 
 uint8_t LDS(uint32_t addr){
@@ -616,7 +615,7 @@ uint8_t LDS(uint32_t addr){
         sendByte((addr>>16)&0xff);
         return recvByte();
     }
-    enableInterrupts();
+    
 
 }
 

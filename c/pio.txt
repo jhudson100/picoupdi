@@ -1,0 +1,165 @@
+
+;Send LSB first
+;Each bit takes 16 ticks of PIO clock
+;Setup:
+;   set init = output high
+;   out init = output high
+;   output shift = right (the default)
+
+.program sendPio
+
+start:
+
+    .wrap_target
+
+    ;ensure pin is input when idle
+    set pindirs 0
+
+    ; get 32 bits of data from the transmit fifo
+    ; to the output shift register, blocking if there is
+    ; none available. We send the low 9 bits (8 data +
+    ; 1 parity)
+    pull block
+
+    ;We will send 8 data bits and 1 parity bit.
+    ;The value is tested before decrementing, so
+    ;we initialize to one less than the number to
+    ;be sent
+    set x 8
+
+    ;set pin to be high and output. Since
+    ;avr has pull-up, line should be already
+    ;have been high when idle, so we need not delay here
+    ;Probably not necessary to do the "set pins 1"
+    ;since we're going to set it low in the next instruction
+    set pins 1
+    set pindirs 1
+
+    ;send start bit: Set pin low and wait one bit period
+    ;(16 cycles). But: subtract 2 here
+    ;because of the following two instructions
+    set pins 0  [14]
+
+    ;see if a break is requested: if 0xffffffff was sent to us,
+    ;the inversion of it will be zero and we'll jump to the target
+    mov y, ~osr
+    jmp !y, sendBreak
+
+    sendBit:
+
+    ;get one bit from the output shift register and
+    ;output it. Also delay for one bit period.
+    ;we subtract one because of the jmp
+    out pins 1 [15]
+
+    ;send rest of bits
+    jmp x--,  sendBit
+
+    ;stop bits
+    set pins, 1 [16]
+    set pins, 1 [16]
+
+    ;signal that we're done by pushing data to the cpu
+    ;0x12 is just a convenient flag value that fits in 5 bits.
+    set x, 0x12
+
+    mov isr,x
+    push block
+
+    ;if we get here, we've sent all the data.
+    jmp start
+
+sendBreak:
+
+    ;if we get here, the output pins are zero
+    ;AVR datasheet recommends 25ms delay.
+    ;At 2MHz PIO clock, that's 50,000 PIO cycles.
+    ;With 32 cycles per instruction (1 instr + 31 delay),
+    ;we need 1562 instructions. Rather than set up a nested
+    ;loop here with the y register, we'll wait for the
+    ;cpu to send us another data item in the transmit fifo
+    ;as a signal to stop the break.
+
+    ;send arbitrary value to cpu code (x has value 8 here,
+    ;so caller should see 8)
+
+    mov isr,x
+    push block
+
+    ;when CPU wants us to release the break, it will send us another
+    ;message. We don't care about the value of it.
+    pull block
+
+    ;reset the pins to 1
+    set pins,1 [16]
+
+    ;no need to discard isr contents; they will be
+    ;overwritten with the next pull()
+
+    ;send another value to cpu code to signal that we've
+    ;set the pins high. 0x13 is just a convenient dummy value
+    ;that is unique from the "end of normal transmission"
+    ;value (0x12)
+    set x,0x13
+    mov isr,x
+    push block
+
+    .wrap
+ 
+
+
+
+; PIO program to read from the updi port
+; Setup:
+;   input shiftdir = right (the default)
+;   fifo join = PIO_FIFO_JOIN_RX (8 byte buffer from AVR instead of 4)
+; Each bit takes 16 ticks of the PIO clock
+
+.program recvPio
+
+;Each bit takes 16 ticks of the PIO clock + 1 more for
+;the PIO instruction itself
+;we set the fifo to combined mode so we can buffer
+;8 bytes from the AVR
+
+    .wrap_target
+
+    ;11 bits not counting start bit:
+    ; 8 data, 1 parity, 2 stop, but don't
+    ;delay after the second stop bit.
+    ;The x value is tested before decrementing, so
+    ;we initialize to 9 (8 data + 1 parity + 1 stop - 1)
+    set x,9
+
+    ;start bit:
+    ;wait for a zero on our pin
+    ;After instruction completes, wait for
+    ;one bit time (16) and then half a bit time (8)
+    ;so we will sample in the middle of a bit period
+    wait 0 pin 0 [24]
+
+    recvBit:
+
+    ;get one bit from pins, send to input shift register
+    ;(ISR).
+    ;Delay is 15 cycles here because
+    ;the jmp (next instruction) takes 1 cycle
+    in pins,1  [15]
+
+    ;if x is zero we're done
+    ;else, decrement x and get another bit
+    jmp x-- recvBit
+
+    ;get the last stop bit and don't delay after it
+    in pins,1
+
+    ;when we get here, we've read all the data.
+    ;align the data to the low part of the register
+    in null, 21
+
+    ;push the isr to the output fifo and clear
+    ;the isr
+    push
+
+    ;loop around and wait for the next byte
+    .wrap

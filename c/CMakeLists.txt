@@ -17,7 +17,11 @@ add_executable(picoupdi
 target_link_libraries(
     picoupdi
     pico_stdlib
+    hardware_pio
 )
+
+#generate pio files
+pico_generate_pio_header(picoupdi ${CMAKE_CURRENT_LIST_DIR}/pio.txt)
 
 #enable serial over usb and picotool
 pico_enable_stdio_usb(picoupdi 1)
