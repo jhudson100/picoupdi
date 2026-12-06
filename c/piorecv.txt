@@ -1,0 +1,51 @@
+
+#in_shiftdir = shift right
+#fifo_join = PIO_FIFO_JOIN_RX
+
+.program recvPio
+
+;Each bit takes 16 ticks of the PIO clock + 1 more for
+;the PIO instruction itself
+;we set the fifo to combined mode so we can buffer
+;8 bytes from the AVR
+
+    .wrap_target
+
+    ;11 bits not counting start bit:
+    ; 8 data, 1 parity, 2 stop, but don't
+    ;delay after the second stop bit.
+    ;The x value is tested before decrementing, so
+    ;we initialize to 9 (8 data + 1 parity + 1 stop - 1)
+    set x,9
+
+    ;start bit:
+    ;wait for a zero on our pin
+    ;After instruction completes, wait for
+    ;one bit time (16) and then half a bit time (8)
+    ;so we will sample in the middle of a bit period
+    wait 0, pin, 0 delay 24
+
+    recvBit:
+
+    ;get one bit from pins, send to input shift register
+    ;(ISR).
+    ;Delay is 15 cycles here because
+    ;the jmp (next instruction) takes 1 cycle
+    in pins,1 delay 15
+
+    ;if x is zero we're done
+    ;else, decrement x and get another bit
+    jmp x-- recvBit
+
+    ;get the last stop bit and don't delay after it
+    in pins,1
+
+    ;when we get here, we've read all the data.
+    ;align the data to the low part of the register
+    in null, 21
+
+    ;push the isr to the output fifo and clear
+    ;the isr
+    push
+
+    .wrap

@@ -1,17 +1,25 @@
 cmake_minimum_required(VERSION 3.13)
 include($ENV{PICO_SDK_PATH}/pico_sdk_init.cmake)
 project(picoupdi)
+
 pico_sdk_init()
 
 add_executable(picoupdi
     main.c
+    report.c
+    scratchspace.c
+    serial.c
+    updi.c
+    util.c
+    interrupt.c
 )
 
-target_link_libraries(picoupdi
+target_link_libraries(
+    picoupdi
     pico_stdlib
 )
 
-#enable serial over usb
+#enable serial over usb and picotool
 pico_enable_stdio_usb(picoupdi 1)
 
 #disable serial over uart pins
