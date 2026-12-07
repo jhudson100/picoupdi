@@ -11,7 +11,6 @@ add_executable(picoupdi
     serial.c
     updi.c
     util.c
-    interrupt.c
 )
 
 target_link_libraries(
