@@ -491,14 +491,13 @@ void processLine()
     }
 }
 
-
 int main(){
 
     //set system clock to 100MHz
     set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,0);
 
-    stdio_init_all();
-
+    initUSB();
+    
     status_led_init();
 
     fputs("\r\nPICO UPDI BACKEND\r\n",stdout);

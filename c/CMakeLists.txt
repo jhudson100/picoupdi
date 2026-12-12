@@ -19,15 +19,17 @@ target_link_libraries(
     pico_stdlib
     hardware_pio
     pico_status_led
+    tinyusb_device
+    pico_async_context_threadsafe_background
 )
 
 #generate pio files
 pico_generate_pio_header(picoupdi ${CMAKE_CURRENT_LIST_DIR}/sendReceive.pio)
 
-#enable serial over usb and picotool
-pico_enable_stdio_usb(picoupdi 1)
+#1=enable serial over usb and picotool
+pico_enable_stdio_usb(picoupdi 0)
 
-#disable serial over uart pins
+#1=enable serial over uart pins
 pico_enable_stdio_uart(picoupdi 0)
 
 #this creates the map, bin, hex, and uf2 files
