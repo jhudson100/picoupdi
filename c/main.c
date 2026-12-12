@@ -8,19 +8,16 @@
 
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
-#include "hardware/pio.h"
+#include "pico/status_led.h"
 
 #include "report.h"
 #include "scratchspace.h"
 #include "conf.h"
 #include "updi.h"
-#include "pio.txt.h"
+#include "pio.h"
 
 jmp_buf errorJumpBuffer;
 
-#define SYSTEM_CLOCK_MHZ 100
-#define BACKEND_VERSION 0x2658
-#define GPIO_NUMBER 0
 
 BOOL connected=FALSE;
 
@@ -477,9 +474,10 @@ int main(){
 
     stdio_init_all();
 
+    status_led_init();
+
     //load PIO
     updiInit(GPIO_NUMBER);
-    initPio(GPIO_NUMBER,125000);
 
     fputs("\r\nPICO UPDI BACKEND\r\n",stdout);
     fflush(0);

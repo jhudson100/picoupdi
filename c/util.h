@@ -40,7 +40,17 @@ static void OUTU16(uint16_t v1){
     fputc(hx[(v1>>4)&0xf],stdout);
     fputc(hx[v1&0xf],stdout);
 }
-
+static void OUTU32(uint32_t v1){
+    fputs(" 0x",stdout);
+    fputc(hx[(v1>>28)&0xf],stdout);
+    fputc(hx[(v1>>24)&0xf],stdout);
+    fputc(hx[(v1>>20)&0xf],stdout);
+    fputc(hx[(v1>>16)&0xf],stdout);
+    fputc(hx[(v1>>12)&0xf],stdout);
+    fputc(hx[(v1>>8)&0xf],stdout);
+    fputc(hx[(v1>>4)&0xf],stdout);
+    fputc(hx[v1&0xf],stdout);
+}
 static inline void DEBUG(const char* s){
     fputs("DBG>",stdout);
     fputs(s,stdout);
@@ -66,9 +76,33 @@ static inline void DEBUGU16(const char* s, uint16_t v1){
     OUTU16(v1);
     fputc('\n',stdout);
 }
+static inline void DEBUGU32(const char* s, uint32_t v1){
+    fputs("DBG>",stdout);
+    fputs(s,stdout);
+    OUTU32(v1);
+    fputc('\n',stdout);
+}
+static inline void DEBUGU32U32(const char* s, uint32_t v1,uint32_t v2){
+    fputs("DBG>",stdout);
+    fputs(s,stdout);
+    OUTU32(v1);
+    fputc(' ',stdout);
+    OUTU32(v2);
+    fputc('\n',stdout);
+}
+static inline void DEBUGU32U32U32(const char* s, uint32_t v1,uint32_t v2, uint32_t v3){
+    fputs("DBG>",stdout);
+    fputs(s,stdout);
+    OUTU32(v1);
+    fputc(' ',stdout);
+    OUTU32(v2);
+    fputc('\n',stdout);
+}
 #else
 #define DEBUG(x)
 #define DEBUGU8(x,y)
 #define DEBUGU8U8(x,y,z)
 #define DEBUGU16(x,y)
+#define DEBUGU32(x,y)
+#define DEBUGU32U32(x,y,z)
 #endif

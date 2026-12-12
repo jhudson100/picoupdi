@@ -2,11 +2,18 @@
 ;Send LSB first
 ;Each bit takes 16 ticks of PIO clock
 ;Setup:
+;@rp2.asm_pio(set_init=rp2.PIO.OUT_HIGH, 
+;out_init=rp2.PIO.OUT_HIGH,
+;out_shiftdir=rp2.PIO.SHIFT_RIGHT)
+
 ;   set init = output high
 ;   out init = output high
 ;   output shift = right (the default)
 
 .program sendPio
+    set x, 0x5
+    mov isr, x
+    push block
 
 start:
 
@@ -58,6 +65,10 @@ start:
     ;stop bits
     set pins, 1 [16]
     set pins, 1 [16]
+
+    ;set pins back to input. Do this before
+    ;we signal write was completed
+    set pindirs 0
 
     ;signal that we're done by pushing data to the cpu
     ;0x12 is just a convenient flag value that fits in 5 bits.

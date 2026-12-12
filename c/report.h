@@ -19,6 +19,7 @@ void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t stops);
 void ProtocolError(const char* msg, uint8_t value);
 void TimeoutError(const char* msg, uint8_t value);
 void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t expected);
+void InternalError(const char* msg, uint8_t value);
 
 void resetError();
 

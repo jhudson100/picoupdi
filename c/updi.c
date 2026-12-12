@@ -4,83 +4,29 @@
 #include "report.h"
 #include "delays.h"
 #include "pico/stdlib.h"
+#include "pio.h"
 
-#define DEFAULT_BAUD_RATE 38400
-BitDelayFunc bitTimeDelayFunc;
-BitDelayFunc quarterBitTimeDelayFunc;
+static unsigned bitRate = DEFAULT_BIT_RATE;
+unsigned gpioNumber = GPIO_NUMBER;
 
-
-unsigned gpioNumber = 0;
-//uart_inst_t* uart;
-
-//guard time when we switch line from input to output
-#warning could make this shorter?
-static inline
-void guardTime(){
-    bitTimeDelayFunc();
-    bitTimeDelayFunc();
-    bitTimeDelayFunc();
-    bitTimeDelayFunc();
-}
-
-//~ static inline
-//~ void setOutput(BOOL high){
-    //~ gpio_put(gpioNumber,high);
-    //~ gpio_set_dir(gpioNumber,true);
-//~ }
-
-//~ static inline
-//~ void setInput(){
-    //~ //Set the updi pin to input mode
-    //~ gpio_set_dir(gpioNumber,false);
-//~ }
-
-//~ static inline
-//~ void setLow(){
-    //~ gpio_put(gpioNumber,false);
-//~ }
-
-//~ static inline
-//~ void setHigh(){
-    //~ gpio_put(gpioNumber,true);
-//~ }
 
 void sendBreak(){
     DEBUG("sendBreak()");
+
     //send break to remote. Datasheet recommends we
     //pull line low for 25 msec and do it twice.
-    //~ for(int i=0;i<2;++i){
-        //~ uart_set_break(uart,1);
-        //~ delay_ms(25);
-        //~ uart_set_break(uart,0);
-        //~ delay_ms(1);
-    //~ }
 
-    //~ while(uart_is_readable(uart) ){
-        //~ uart_getc(uart);
-    //~ }
-    //~ DEBUG("break done");
-    //~ return;
-
-    DEBUG("sendBreak");
-    setOutput(0);
+    pioPut(0xffffffff,false);
     delay_ms(25);
-    setOutput(1);
+    pioPut(0,false);  //value is irrelevant
     delay_ms(1);
-    setOutput(0);
+    pioPut(0xffffffff,false);
     delay_ms(25);
-    setOutput(1);
-    delay_ms(1);
-    setInput();
-    delay_ms(1);
+    pioPut(0,false);  //value is irrelevant
+    delay_ms(100);
+    pioEmptyReceiveQueue();
+    return;
 }
-
-//~ static inline
-//~ void sendBit(uint8_t b){
-    //~ setOutput(b&1);
-    //~ bitTimeDelayFunc();
-//~ }
-
 
 static const unsigned parities[16] = {
     0,1,1,0, 1,0,0,1, 1,0,0,1, 0,1,1,0
@@ -88,14 +34,19 @@ static const unsigned parities[16] = {
 
 static
 void sendByte(uint8_t b){
-
     //send data + parity to pio;
     //pio will handle start and stop bits
+    DEBUGU8("sendByte",b);
+
+    //without this, the avr eventually starts ignoring 
+    //communication. Delay of 1us = Doesn't help.
+    //Delay of 10us: OK
+    delay_us(10);
 
     uint32_t s = b;
-    uint32_t par = parities[b&0xf] ^ parities[(b>>4)&0xf]
+    uint32_t par = parities[b&0xf] ^ parities[(b>>4)&0xf];
     s |= par << 8;
-    pioPut(s);
+    pioPut(s,true);
 }
 
 static inline
@@ -120,11 +71,11 @@ uint8_t recvByte(){
     DEBUG("recvByte()");
     setUPDILED(TRUE);
 
-    unsigned sdata;
+    uint32_t sdata;
 
     if(!pioGet(&sdata,updiReceiveTimeout)){
         setUPDILED(FALSE);
-        TimeoutError("Timed out on receive");
+        TimeoutError("Timed out on receive",0);
     }
 
     setUPDILED(FALSE);
@@ -139,11 +90,12 @@ uint8_t recvByte(){
     unsigned expectedParity = parities[v&0xf] ^ parities[(v>>4)&0xf];
 
     if(stop1 != 1 || stop2 != 1)
-        FrameError("Stops", v,par, (stop1<<1) | stop2);
+        FrameError("Stops", v,parity, (stop1<<1) | stop2);
 
     if(expectedParity != parity)
         ParityError("Parity error", v,parity,(stop1<<1)|stop2);
 
+    DEBUGU8("Received",v);
     return v;
 }
 
@@ -245,16 +197,37 @@ void REPEAT_1(uint8_t count){
 void enableUpdi(){
     //initialize updi system for communication
 
+    initPio(gpioNumber,bitRate);
 
+    //set line low
+    //must be low >200ns and <1us, but
+    //AVR's don't seem to mind if it's held low longer.
+    pioPut(0xffffffff,false);
+    delay_us(1);
+    //release line; UPDI holds it low until it's ready
+    //for communication; this is always <200us
+    pioPut(0x00,false);
+
+    //must send sync character within 14000us = 14ms
+    //must not send before 200us
+    delay_us(500);
+
+    //parity=0
+    pioPut(0x55,false);
+
+    delay_ms(100);
+
+    pioEmptyReceiveQueue();
+
+    //send break in case AVR was stuck before
     sendBreak();
 
-    DEBUG("output(1)");
+    return;
 
-    delay_ms(100); //let line settle and sync with avr
 
-    setOutput(0);
-    delay_us(100);
-    setInput();
+    //~ setOutput(0);
+    //~ delay_us(100);
+    //~ setInput();
 
     //line must be low between 10-200us
     //~ uart_set_break(uart,1);
@@ -263,34 +236,34 @@ void enableUpdi(){
 
     //Release line. UPDI will hold it low until it's ready for comm,
     //but this is usually pretty fast.
-    DEBUG("Waiting for line high");
-    while( 0 == recvBit() ){
-    }
+    //~ DEBUG("Waiting for line high");
+    //~ while( 0 == recvBit() ){
+    //~ }
 
-    delay_us(1000);
+    //~ delay_us(1000);
 
     //~ while(uart_is_readable(uart)){
         //~ uart_getc(uart);
     //~ }
 
-    DEBUG("line went high");
+    //~ DEBUG("line went high");
 
     //Then UPDI releases line and pull-up brings it high
     //Within 200us - 13.5ms, send a sync character to initiate transmission
-    sendSync();
+    //~ sendSync();
 
-    setInput();
+    //~ setInput();
 
     //let everything stabilize
-    delay_ms(10);
+    //~ delay_ms(10);
 
-    //ensure avr is not stuck in some previous transaction
-    sendBreak();
+    //~ //ensure avr is not stuck in some previous transaction
+    //~ sendBreak();
 
-    DEBUG("connected");
+    //~ DEBUG("connected");
 
 
-    return;
+    //~ return;
 }
 
 
@@ -462,8 +435,6 @@ void SIB(uint8_t sib[16]){
 }
 
 void STS(uint32_t addr, uint8_t value){
-    //~ DEBUG("STS");
-
 
     sendSync();
     //~ if( addr < 256 ){
@@ -524,16 +495,11 @@ uint8_t LDS(uint32_t addr){
 
 }
 
-BOOL updiSetBitRate(uint32_t bitRate){
-    for(uint8_t i=0; ; i++){
-        if( bitRates[i].bitsPerSecond == 0 )
-            return FALSE;
-        if( bitRates[i].bitsPerSecond == bitRate ){
-            bitTimeDelayFunc = bitRates[i].bitTimeDelayFunc;
-            quarterBitTimeDelayFunc = bitRates[i].quarterBitTimeDelayFunc;
-            return TRUE;
-        }
-    }
+BOOL updiSetBitRate(uint32_t bitRate_){
+    bitRate = bitRate_;
+    if( pioInitialized() )
+        initPio(gpioNumber, bitRate);
+    return TRUE;
 }
 
 void updiInit(unsigned gpioNumber_){
@@ -541,21 +507,5 @@ void updiInit(unsigned gpioNumber_){
     //its own 20k pullup, and we should
     //not have a second one
     gpioNumber = gpioNumber_;
-
-    //this initializes gpio and sets to SIO
-    gpio_init(gpioNumber);
-    //~ gpio_set_function(0,GPIO_FUNC_UART);
-    //~ gpio_set_function(1,GPIO_FUNC_UART);
-    //~ uart = uart_get_instance(0);
-    //~ uart_init(uart, DEFAULT_BAUD_RATE);
-    //~ uart_set_fifo_enabled(uart,true);
-    //~ uart_set_hw_flow(uart,0,0);
-    //~ uart_set_format(uart,8,2,UART_PARITY_EVEN);
-
-    //~ setInput();
-    bitTimeDelayFunc = bitRates[0].bitTimeDelayFunc;
-    quarterBitTimeDelayFunc = bitRates[0].quarterBitTimeDelayFunc;
-    updiSetBitRate(DEFAULT_BAUD_RATE);
-
 
 }

@@ -94,7 +94,8 @@ void success2(const char* key1, uint32_t value1, const char* key2, uint32_t valu
 //do a longjmp back into main
 enum ErrorType {
     NO_ERROR=0, PARITY_ERROR=1, FRAME_ERROR=2,
-    PROTOCOL_ERROR=3, TIMEOUT_ERROR=4, VERIFICATION_ERROR=5
+    PROTOCOL_ERROR=3, TIMEOUT_ERROR=4, VERIFICATION_ERROR=5,
+    INTERNAL_ERROR=6
 };
 
 struct ParityError{
@@ -123,12 +124,17 @@ struct ProtocolError{
     uint8_t value;
 };
 
+struct InternalError{
+    uint32_t value;
+};
+
 union ErrorInfoData {
     struct ParityError parityError;
     struct FrameError frameError;
     struct VerificationError verificationError;
     struct ProtocolError protocolError;
     struct TimeoutError timeoutError;
+    struct InternalError internalError;
 };
 
 struct ErrorInfo{
@@ -186,6 +192,14 @@ void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t e
     longjmp(errorJumpBuffer,1);
 }
 
+
+void InternalError(const char* msg, uint8_t value){
+    errorInfo.type = PROTOCOL_ERROR;
+    copyErrorMessage(errorInfo.msg,msg);
+    errorInfo.info.protocolError.value=value;
+    longjmp(errorJumpBuffer,1);
+}
+
 void reportError(){
     outputStart(FALSE);
     outputInt("type",errorInfo.type);
@@ -207,6 +221,9 @@ void reportError(){
             break;
         case TIMEOUT_ERROR:
             outputInt("value",  errorInfo.info.timeoutError.value);
+            break;
+        case INTERNAL_ERROR:
+            outputInt("value",  errorInfo.info.internalError.value);
             break;
        case VERIFICATION_ERROR:
             outputInt("index",errorInfo.info.verificationError.index);
