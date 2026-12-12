@@ -30,3 +30,4 @@ void KEY(const uint8_t key[8]);
 void SIB(uint8_t sib[16]);
 void setReceiveTimeout(uint16_t msec);
 BOOL updiSetBitRate(uint32_t bitRate);
+void updiSetGuardTime(unsigned microseconds);

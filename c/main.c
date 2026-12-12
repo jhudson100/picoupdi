@@ -386,6 +386,15 @@ void CMD_UPDISPEED(){
     }
 }
 
+void CMD_GUARDTIME(){
+    #warning implement in frontend
+    char* p = nextToken(0);
+    if(!p)
+        ProtocolError("No guard time",0);
+    uint32_t microseconds = atol(p);
+    updiSetGuardTime(microseconds);
+    success0();
+}
 void CMD_STS_W(){
     char* p = nextToken(0);
     if(!p)
@@ -461,6 +470,7 @@ void processLine()
     ELSEIF( SIB )
     ELSEIF( TIMEOUT )
     ELSEIF( UPDISPEED )
+    ELSEIF( GUARDTIME )
     else {
         ProtocolError("Bad command",0);
     }

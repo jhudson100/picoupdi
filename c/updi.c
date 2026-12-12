@@ -8,6 +8,7 @@
 
 static unsigned bitRate = DEFAULT_BIT_RATE;
 unsigned gpioNumber = GPIO_NUMBER;
+unsigned guardTime = DEFAULT_GUARD_TIME_US;
 
 
 void sendBreak(){
@@ -41,7 +42,7 @@ void sendByte(uint8_t b){
     //without this, the avr eventually starts ignoring 
     //communication. Delay of 1us = Doesn't help.
     //Delay of 10us: OK
-    delay_us(10);
+    delay_us(guardTime);
 
     uint32_t s = b;
     uint32_t par = parities[b&0xf] ^ parities[(b>>4)&0xf];
@@ -500,6 +501,10 @@ BOOL updiSetBitRate(uint32_t bitRate_){
     if( pioInitialized() )
         initPio(gpioNumber, bitRate);
     return TRUE;
+}
+
+void updiSetGuardTime(unsigned microseconds){
+    guardTime = microseconds;
 }
 
 void updiInit(unsigned gpioNumber_){
