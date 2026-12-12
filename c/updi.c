@@ -507,10 +507,13 @@ void updiSetGuardTime(unsigned microseconds){
     guardTime = microseconds;
 }
 
-void updiInit(unsigned gpioNumber_){
+//this will have no effect if called after pio initialized
+bool updiSetGPIO(unsigned gpioNumber_){
     //don't enable pullup: UPDI target has
     //its own 20k pullup, and we should
     //not have a second one
+    if( pioInitialized() )
+        return false;
     gpioNumber = gpioNumber_;
-
+    return true;
 }

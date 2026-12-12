@@ -14,7 +14,7 @@ typedef enum PointerType_ {
 } PointerType;
 
 extern uint16_t updiReceiveTimeout;
-void updiInit(unsigned gpioNumber);
+bool updiSetGPIO(unsigned gpioNumber);
 void sendBreak();
 void ST(PointerType ptrType, DataSize dataSize, uint32_t data);
 uint32_t LD(PointerType ptrType, DataSize dataSize);

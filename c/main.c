@@ -395,6 +395,20 @@ void CMD_GUARDTIME(){
     updiSetGuardTime(microseconds);
     success0();
 }
+
+void CMD_GPIO(){
+    #warning implement in frontend
+    char* p = nextToken(0);
+    if(!p)
+        ProtocolError("No gpio",0);
+    uint32_t gpio = atol(p);
+    if( updiSetGPIO(gpio) ){
+        success0();
+    } else {
+        ProtocolError("Could not set GPIO",0);
+    }
+}
+
 void CMD_STS_W(){
     char* p = nextToken(0);
     if(!p)
@@ -471,6 +485,7 @@ void processLine()
     ELSEIF( TIMEOUT )
     ELSEIF( UPDISPEED )
     ELSEIF( GUARDTIME )
+    ELSEIF( GPIO )
     else {
         ProtocolError("Bad command",0);
     }
@@ -485,9 +500,6 @@ int main(){
     stdio_init_all();
 
     status_led_init();
-
-    //load PIO
-    updiInit(GPIO_NUMBER);
 
     fputs("\r\nPICO UPDI BACKEND\r\n",stdout);
     fflush(0);
