@@ -2,10 +2,11 @@
 #include <stdint.h>
 #include "pico/unique_id.h"
 
-#define USB_PID 0x1000
+//ref: https://github.com/raspberrypi/usb-pid
+//RP VID=0x2e8a, PID=9 for SDK CDC UART
+#define USB_VID 0x2e8a
+#define USB_PID 0x0009
 
-//experimental. TODO: Get VID
-#define USB_VID 0xcafe
 #define USB_VERSION 0x0200
 #define DEV_VERSION 0x0100
 
@@ -110,11 +111,11 @@ const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t lang){
             break;
         case 1:
             //manufacturer
-            copy16(&desc, "TinyUSB");
+            copy16(&desc, "UPDI2040");
             break;
         case 2:
             //product
-            copy16(&desc,"TinyUSB device");
+            copy16(&desc,"UPDI2040 A");
             break;
         case 3:
         {
