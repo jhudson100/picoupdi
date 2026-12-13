@@ -12,6 +12,8 @@ add_executable(picoupdi
     updi.c
     util.c
     pio.c
+    usb.c
+    usb_descriptors.c
 )
 
 target_link_libraries(
@@ -21,6 +23,13 @@ target_link_libraries(
     pico_status_led
     tinyusb_device
     pico_async_context_threadsafe_background
+    pico_unique_id
+)
+
+#ensure tinyusb can find our config files
+target_include_directories(
+    picoupdi
+    PRIVATE ${CMAKE_CURRENT_LIST_DIR}
 )
 
 #generate pio files

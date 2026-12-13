@@ -21,7 +21,7 @@ pflash: all
 
 #use debug probe; --debug=0 reduces amount of output
 dflash: all
-	openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg $(DEBUG_ADAPTER_SERIAL) --debug=0 -c "adapter speed 5000" -c "program build/picoupdi.elf verify reset exit"
+	openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg $(DEBUG_ADAPTER_SERIAL) -c "adapter speed 5000" -c "program build/picoupdi.elf verify reset exit"
 
 
 reset:

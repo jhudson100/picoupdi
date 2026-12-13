@@ -1,6 +1,6 @@
-//this file (by name) is used by tinyusb to list the usb descriptors
 #include "tusb.h"
 #include <stdint.h>
+#include "pico/unique_id.h"
 
 #define USB_PID 0x1000
 
@@ -26,27 +26,25 @@ static tusb_desc_device_t devdes = {
     .bNumConfigurations = 1
 };
 
-//tinyusb will clal this to get deswcriptor info
-uint8_t* tud_descriptor_device_cb(){
+//tinyusb will call this to get deswcriptor info
+const uint8_t* tud_descriptor_device_cb(){
     return (uint8_t*) &devdes;
 }
 
-
-#define CONFIG_TOTAL_LEN ( )
-
 static uint8_t desc_conf[] = {
-    //descriptor 0: Info about device
-    //config num, count of interfaces, index of string, length, attrib, power (mA)
+
+
+    //descriptor 0: Info about device configuration
     TUD_CONFIG_DESCRIPTOR(
         1,      //config num
-        4,      //interface count
+        4,      //interface count: 2 in, 2 out
         0,      //string index
-        TUD_CONFIG_DESC_LEN + CFG_TUD_CDC * TUD_CDC_DESC_LEN,   //length
+        TUD_CONFIG_DESC_LEN + 2 * TUD_CDC_DESC_LEN,   //length: config descriptor + 2 cdc's
         0,      //attribs
         100     //power in mA
     ),
 
-    //descriptor 1: CDC #0
+    //descriptor 1: CDC 1
     //interface num, index for string, endpoint notification addr,
     //ep notif size, ep data addr (out), ep data addr (in), size
     TUD_CDC_DESCRIPTOR( 0,      //interface num
@@ -58,10 +56,10 @@ static uint8_t desc_conf[] = {
                         64      //endpoint size
     ),
     
-     //descriptor 1: CDC #0
+     //descriptor 2: CDC 2
     //interface num, index for string, endpoint notification addr,
     //ep notif size, ep data addr (out), ep data addr (in), size
-    TUD_CDC_DESCRIPTOR( 1,      //interface num
+    TUD_CDC_DESCRIPTOR( 2,      //interface num
                         4,      //string index
                         0x83,   //endpoint address: notification
                         16,     //endpoint size: notification
@@ -71,7 +69,7 @@ static uint8_t desc_conf[] = {
     )
 };
 
-uint8_t* tud_descriptor_configuration_cb(uint8_t index){
+const uint8_t* tud_descriptor_configuration_cb(uint8_t index){
     return desc_conf;
 }
  
@@ -94,19 +92,21 @@ void copy16(struct StringDescriptor* desc, const char* sdata){
         desc->data[i++] = 0;
     }
 }
-uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t lang){
+
+const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t lang){
 
     //must be static since we return a pointer to it
     static struct StringDescriptor desc;
 
     desc.type = TUSB_DESC_STRING;
+    desc.length = 0;
 
     switch(index){
         case 0:
             //language ID: English
             desc.data[0] = 0x09;
             desc.data[1] = 0x04;
-            desc.length = 1;
+            desc.length = 2;
             break;
         case 1:
             //manufacturer
@@ -117,8 +117,16 @@ uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t lang){
             copy16(&desc,"TinyUSB device");
             break;
         case 3:
-            desc.length = board_usb_get_serial( desc.data, 32 );
+        {
+            char serial[32];
+            pico_get_unique_board_id_string(serial+4,sizeof(serial)-4);
+            serial[0] = 'U';
+            serial[1] = 'P';
+            serial[2] = 'D';
+            serial[3] = 'I';
+            copy16(&desc,serial);
             break;
+        }
         case 4:
             //interface
             copy16(&desc,"TinyUSB CDC");
@@ -129,5 +137,5 @@ uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t lang){
 
     //also account for header length: Two more bytes
     desc.length += 2;
-    return &desc;
+    return (uint16_t*) &desc;
 }

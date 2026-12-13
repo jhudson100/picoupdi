@@ -15,6 +15,7 @@
 #include "conf.h"
 #include "updi.h"
 #include "pio.h"
+#include "usb.h"
 
 jmp_buf errorJumpBuffer;
 
