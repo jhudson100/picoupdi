@@ -23,13 +23,13 @@ pflash: all
 dflash: all
 	openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg $(DEBUG_ADAPTER_SERIAL) -c "adapter speed 5000" -c "program build/picoupdi.elf verify reset exit"
 
-
-reset:
+preset:
 	picotool reboot -f
 
-#using debug probe
-flashocd: all
-	openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg -c "adapter speed 5000" -c "program build/picoupdi.elf verify reset exit"
+dreset:
+	@#ref: https://stackoverflow.com/a/72774929
+	openocd -f interface/cmsis-dap.cfg -f target/rp2040.cfg $(DEBUG_ADAPTER_SERIAL) -c "adapter speed 5000" -c "init; reset halt; rp2040.core1 arp_reset assert 0; rp2040.core0 arp_reset assert 0; shutdown"
+
 
 clean:
 	-/bin/rm -rf build

@@ -63,7 +63,7 @@ void outputListItem(uint32_t value){
 
 
 void outputListByteHex(uint8_t value){
-    static const char* numbers="0123456789abcdef"
+    static const char* numbers="0123456789abcdef";
     if(listHasData){
         fputc(',',stdout);
     }

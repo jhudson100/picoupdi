@@ -12,6 +12,11 @@ void sleep(uint8_t msec);
 void resetAVR();
 void setUPDILED(BOOL on);
 
+static
+inline unsigned min(unsigned a, unsigned b){
+    return (a<b) ? a : b;
+}
+
 //assumes 100MHz system clock rate
 //each cycle = 10ns
 static inline void delay_ns(unsigned ns){

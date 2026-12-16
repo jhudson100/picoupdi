@@ -16,6 +16,7 @@
 #include "updi.h"
 #include "pio.h"
 #include "usb.h"
+#include "tusb_config.h"
 
 jmp_buf errorJumpBuffer;
 
@@ -454,7 +455,7 @@ void CMD_SERIAL(){
     char* p = nextToken(0);
     if(!p)
         ProtocolError("No baud rate",0);
-    serialMonitorSetBaudRate(atol(p));
+    setSerialBaudRate(atol(p));
     success0();
 }
 
@@ -506,17 +507,20 @@ void processLine()
 int main(){
 
     //set system clock to 100MHz
-    set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,0);
+    //false=don't halt if we can't get there exactly
+    set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,false);
 
-    ??switch to sys clock??
-    
-    //initialize this before initializing usb
-    initAsync();
+    status_led_init();
+
+    status_led_set_state(1);
+    delay_ms(100);
+    status_led_set_state(0);
     
     initUSB();
     
-    status_led_init();
-
+    //takes about 1.25 seconds for usb to become ready
+    delay_ms(2000);
+    
     fputs("\r\nPICO UPDI BACKEND\r\n",stdout);
     fflush(0);
 
