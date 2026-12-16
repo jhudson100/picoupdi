@@ -83,7 +83,7 @@ void sendBlockOfDataBack( const uint8_t* block, uint16_t size ){
     outputListStart("data");
     const uint8_t* B = block;
     while(size){
-        outputListItem(*B);
+        outputListByteHex(*B);
         B++;
         size--;
     }
@@ -448,6 +448,16 @@ void CMD_STS_W(){
     success0();
 }
 
+void CMD_SERIAL(){
+    //set speed of serial monitor
+    //SERIAL baud
+    char* p = nextToken(0);
+    if(!p)
+        ProtocolError("No baud rate",0);
+    serialMonitorSetBaudRate(atol(p));
+    success0();
+}
+
 void processLine()
 {
     static char line[MAX_LINE_LENGTH];
@@ -487,6 +497,7 @@ void processLine()
     ELSEIF( UPDISPEED )
     ELSEIF( GUARDTIME )
     ELSEIF( GPIO )
+    ELSEIF( SERIAL )
     else {
         ProtocolError("Bad command",0);
     }
@@ -497,6 +508,11 @@ int main(){
     //set system clock to 100MHz
     set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,0);
 
+    ??switch to sys clock??
+    
+    //initialize this before initializing usb
+    initAsync();
+    
     initUSB();
     
     status_led_init();
