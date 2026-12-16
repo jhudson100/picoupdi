@@ -11,6 +11,9 @@
 #define STDIO_INTERFACE 0
 #define SERIAL_MONITOR_INTERFACE 1
 
+//FIXME: Check: Should we have a ring buffer here, or just rely
+//on TinyUSB's buffer?
+
 //data from USB
 RingBuffer incomingData[2];
 
