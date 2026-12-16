@@ -42,6 +42,7 @@ void outputListStart(const char* key);
 //output another item in the list of numbers; outputListStart must
 //have been called already.
 void outputListItem(uint32_t value);
+void outputListByteHex(uint8_t value);
 
 //end the list of numbers
 void outputListEnd();

@@ -24,6 +24,7 @@ target_link_libraries(
     tinyusb_device
     pico_async_context_threadsafe_background
     pico_unique_id
+    hardware_irq
 )
 
 #ensure tinyusb can find our config files

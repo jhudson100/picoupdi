@@ -62,6 +62,23 @@ void outputListItem(uint32_t value){
 }
 
 
+void outputListByteHex(uint8_t value){
+    static const char* numbers="0123456789abcdef"
+    if(listHasData){
+        fputc(',',stdout);
+    }
+    listHasData=TRUE;
+    if(value < 10){
+        fputc(numbers[value],stdout);
+    } else {
+        //value can't be zero because we already checked for that
+        fputc('0',stdout);
+        fputc('x',stdout);
+        fputc(numbers[value>>4],stdout);
+        fputc(numbers[value&0xf],stdout);
+    }
+}
+
 void outputListEnd(){
     fputs("]",stdout);
     fflush(0);
