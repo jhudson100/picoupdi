@@ -115,16 +115,18 @@ const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t lang){
             break;
         case 2:
             //product
-            copy16(&desc,"UPDI2040 A");
+            copy16(&desc,"UPDI2040v1");
             break;
         case 3:
         {
             char serial[32];
-            pico_get_unique_board_id_string(serial+4,sizeof(serial)-4);
+            pico_get_unique_board_id_string(serial+6,sizeof(serial)-6);
             serial[0] = 'U';
             serial[1] = 'P';
             serial[2] = 'D';
             serial[3] = 'I';
+            serial[4] = '0';
+            serial[5] = '_';
             copy16(&desc,serial);
             break;
         }

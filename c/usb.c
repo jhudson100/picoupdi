@@ -199,11 +199,23 @@ void tud_mount_cb(void){
 
 //called by tud_task in async context when interface is not ready (unplugged)
 void tud_umount_cb(void){
-
 }
 
 //called by tud_task in async context when line state changes
 void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts){
+    switch(interface){
+        case STDIO_INTERFACE:
+            printf("PICO UPDI BACKEND\r\n");
+            return;
+        case SERIAL_MONITOR_INTERFACE:
+            const char* c = "SERIAL MONITOR\r\n";
+            const char* p = c;
+            while(*p){
+                ringBufferPut(&fromUartToHost,*p);
+                p++;
+            }
+            return;
+    } 
 }
 
 
