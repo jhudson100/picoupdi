@@ -81,14 +81,14 @@ BOOL readLine(char* p, unsigned maxLength){
 
 void sendBlockOfDataBack( const uint8_t* block, uint16_t size ){
     outputStart(TRUE);
-    outputListStart("data");
+    outputStringStart("data");
     const uint8_t* B = block;
     while(size){
-        outputListByteHex(*B);
+        outputByteInHexString(*B);
         B++;
         size--;
     }
-    outputListEnd();
+    outputStringEnd();
     outputEnd();
 }
 
