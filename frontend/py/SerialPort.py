@@ -21,10 +21,10 @@ from chips import Chip
 DEBUG=False
 
 class SerialPort:
-    def __init__(self,chip:Chip|None,timeout:float,updiSpeed:int, ignoreSignature:bool) -> None:
+    def __init__(self,chip:Chip|None,timeout:float, gpio: int, updiSpeed:int, ignoreSignature:bool) -> None:
         self.portname:str|None = None
         self.port: Any|None = None
-        self.avrLink = UpdiLink(self,chip,updiSpeed,ignoreSignature)
+        self.avrLink = UpdiLink(self,chip,gpio, updiSpeed,ignoreSignature)
         self.timeout = timeout
 
     def setPortName(self,name:str) -> None:
@@ -103,17 +103,21 @@ class SerialPort:
     @staticmethod
     def scanForPort() -> None|str:
         ports = serial.tools.list_ports.comports()
-        matches={}
+        bestMatch=""
+        bestValue=0
         for port in ports:
-            matches[port.device] = 0
+            value=0
             if port.serial_number and port.serial_number.startswith("UPDI0_"):
-                matches[port.device] += 1
+                value += 1
             if port.vid == 0x2e8a:
-                matches[port.device] += 1
+                value += 1
+            if port.pid == 0x0009:
+                value += 1
+            if value > bestValue or (value == bestValue and port.device < bestMatch):
+                bestMatch = port.device
+                bestValue = value
 
-        tmp = list(matches.items())
-        tmp.sort(key=lambda x: x[1])
+        if bestValue != -1:
+            return bestMatch
 
-        if tmp[-1][1] > 0:
-            return port.device   #type:ignore
         return None

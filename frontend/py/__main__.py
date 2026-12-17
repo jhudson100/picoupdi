@@ -1,2 +1,2 @@
-import avrupdi
-avrupdi.main()
+import picoupdi
+picoupdi.main()

@@ -9,6 +9,7 @@
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "pico/status_led.h"
+#include "hardware/pwm.h"
 
 #include "report.h"
 #include "scratchspace.h"
@@ -18,10 +19,9 @@
 #include "usb.h"
 #include "tusb_config.h"
 
+#include "mystdio.h"
+
 jmp_buf errorJumpBuffer;
-
-
-BOOL connected=FALSE;
 
 
 #define MAX_LINE_LENGTH 64
@@ -256,19 +256,24 @@ void CMD_VERSION(){
 }
 
 void CMD_CONNECT_UPDI(){
-    if( connected ){
-        success1("already_connected",1);
-    } else {
-        enableUpdi();
-        connected=TRUE;
+    DEBUG("CONNECTUPDI");
+    //CONNECT_UPDI gpio bitrate
+    char* p = nextToken(0);
+    if(!p)
+        ProtocolError("No gpio",0);
+    unsigned gpio = atol(p);
+    p = nextToken(0);
+    if(!p)
+        ProtocolError("No bitrate",0);
+    unsigned bitRate = atol(p);
+    DEBUG("ENABLEUPDI");
+    if( enableUpdi(gpio,bitRate) )
         success1("already_connected",0);
-    }
+    else
+        InternalError("Could not enable updi",0);
 }
 
 void CMD_BREAK(){
-    if( !connected){
-        ProtocolError("Not connected",0);
-    }
     sendBreak();
     success0();
 }
@@ -374,42 +379,43 @@ void CMD_TIMEOUT(){
     success0();
 }
 
-void CMD_UPDISPEED(){
-    char* p = nextToken(0);
-    if(!p)
-        ProtocolError("No bit rate",0);
-    uint32_t rate= atol(p);
-    BOOL success = updiSetBitRate(rate);
-    if( success )
-        success0();
-    else{
-        outputStart(FALSE);
-        outputEnd();
-    }
-}
+// void CMD_UPDISPEED(){
+//     char* p = nextToken(0);
+//     if(!p)
+//         ProtocolError("No bit rate",0);
+//     uint32_t rate= atol(p);
+//     BOOL success = updiSetBitRate(rate);
+//     if( success )
+//         success0();
+//     else{
+//         outputStart(FALSE);
+//         outputEnd();
+//     }
+// }
 
-void CMD_GUARDTIME(){
-    #warning implement in frontend
+void CMD_BACKTOBACK(){
+    //set the delay between back-to-back transmissions
+    //to the avr
+    //BACKTOBACK microseconds
     char* p = nextToken(0);
     if(!p)
-        ProtocolError("No guard time",0);
+        ProtocolError("No delay time",0);
     uint32_t microseconds = atol(p);
-    updiSetGuardTime(microseconds);
+    updiSetBackToBackDelay(microseconds);
     success0();
 }
 
-void CMD_GPIO(){
-    #warning implement in frontend
-    char* p = nextToken(0);
-    if(!p)
-        ProtocolError("No gpio",0);
-    uint32_t gpio = atol(p);
-    if( updiSetGPIO(gpio) ){
-        success0();
-    } else {
-        ProtocolError("Could not set GPIO",0);
-    }
-}
+// void CMD_GPIO(){
+//     char* p = nextToken(0);
+//     if(!p)
+//         ProtocolError("No gpio",0);
+//     uint32_t gpio = atol(p);
+//     if( updiSetGPIO(gpio) ){
+//         success0();
+//     } else {
+//         ProtocolError("Could not set GPIO",0);
+//     }
+// }
 
 void CMD_STS_W(){
     char* p = nextToken(0);
@@ -459,9 +465,75 @@ void CMD_SERIAL(){
     success0();
 }
 
+void CMD_PWM(){
+    //PWM freq
+    //Frequency is in pwm cycles per second
+    char* p = nextToken(0);
+    if(!p)
+        ProtocolError("No frequency",0);
+    uint32_t freq = atol(p);
+
+    unsigned slice = pwm_gpio_to_slice_num(PWM_GPIO);
+    unsigned channel = pwm_gpio_to_channel(PWM_GPIO);
+
+    if( freq == 0 ){
+        //stop PWM
+        pwm_config conf = pwm_get_default_config();
+        pwm_init( slice, &conf, false );
+
+    } else {
+        gpio_set_function( PWM_GPIO, GPIO_FUNC_PWM );
+        
+        //f_pwm = clk_sys / (divider * (wrap+1) )
+        //wrap is a 16 bit value, so max=65535 for a wrap of 65536
+        //divider is 8:4 int:frac
+        //We only consider integer dividers
+        
+        unsigned wrap,divider;
+        bool ok=false;
+        unsigned maxwrap=65535;
+        while(maxwrap > 1 ){
+            for(divider=1;divider<256;++divider){
+                wrap = (unsigned)(0.5+( F_CPU / (freq * divider) - 1) );
+                if(wrap >= 1 && wrap <= maxwrap){
+                    ok=true;
+                    break;
+                }
+            }
+            maxwrap >>= 1;
+        }
+        if( !ok ){
+            //could not find a match
+            ProtocolError("Cannot match frequency",0);
+        }
+        
+        pwm_config conf = pwm_get_default_config();
+
+        //the TOP value: counter runs 0...TOP and then resets
+        pwm_config_set_wrap(&conf, wrap);
+
+        //input: counter compare: When counter >= compare, output 1.
+        //otherwise, output 0. We want 50% duty cycle so always set
+        //this to top/2
+        pwm_set_chan_level(slice, channel, wrap/2 );
+
+        pwm_config_set_clkdiv_int(&conf, divider);
+        
+        //start it
+        pwm_init( slice, &conf, true );
+
+        float actualFreq = F_CPU * 1.0f / ((wrap+1)*divider);
+        //report error to two decimal places
+        int error = (int)(10000 * (actualFreq-freq)/freq);
+
+        success1s("deviation",error);
+    }
+}
+
 void processLine()
 {
     static char line[MAX_LINE_LENGTH];
+
 
     if(!readLine(line,MAX_LINE_LENGTH)){
         ProtocolError("Line is too long",0);
@@ -495,10 +567,11 @@ void processLine()
     ELSEIF( KEY )
     ELSEIF( SIB )
     ELSEIF( TIMEOUT )
-    ELSEIF( UPDISPEED )
-    ELSEIF( GUARDTIME )
-    ELSEIF( GPIO )
+    ELSEIF( BACKTOBACK )
     ELSEIF( SERIAL )
+    ELSEIF( PWM )
+    // ELSEIF( UPDISPEED )
+    // ELSEIF( GPIO )
     else {
         ProtocolError("Bad command",0);
     }
@@ -524,6 +597,7 @@ int main(){
     fputs("\r\nPICO UPDI BACKEND\r\n",stdout);
     fflush(0);
 
+    DEBUG("DEBUG MODE ACTIVE");
     while(1){
         fputs("\r\n@@>",stdout);
         fflush(0);

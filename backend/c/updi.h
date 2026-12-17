@@ -14,13 +14,13 @@ typedef enum PointerType_ {
 } PointerType;
 
 extern uint16_t updiReceiveTimeout;
-bool updiSetGPIO(unsigned gpioNumber);
+// bool updiSetGPIO(unsigned gpioNumber);
 void sendBreak();
 void ST(PointerType ptrType, DataSize dataSize, uint32_t data);
 uint32_t LD(PointerType ptrType, DataSize dataSize);
 uint8_t LDCS(uint8_t addr);
 void STCS(uint8_t addr,uint8_t data);
-void enableUpdi();
+bool enableUpdi(unsigned gpioNumber, unsigned bitRate);
 void ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne);
 void LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne);
 uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badValue);
@@ -29,5 +29,5 @@ uint8_t LDS(uint32_t addr);
 void KEY(const uint8_t key[8]);
 void SIB(uint8_t sib[16]);
 void setReceiveTimeout(uint16_t msec);
-BOOL updiSetBitRate(uint32_t bitRate);
-void updiSetGuardTime(unsigned microseconds);
+// BOOL updiSetBitRate(uint32_t bitRate);
+void updiSetBackToBackDelay(unsigned microseconds);

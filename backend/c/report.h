@@ -10,6 +10,7 @@ void reportError();
 //Call these to report success
 void success0(void);
 void success1(const char* key, uint32_t value);
+void success1s(const char* key, int32_t value);
 void success2(const char* key1, uint32_t value1, const char* key2, uint32_t value2);
 
 //these set the error data for the specified error and
@@ -32,6 +33,12 @@ void outputEnd();
 //output a string with the given key. Note: No escaping
 //is done for characters in the string.
 void outputString(const char* key, const char* value);
+
+
+//these are useful for outputting a long hex string
+void outputStringStart(const char* key);
+void outputByteInHexString(uint8_t b);
+void outputStringEnd();
 
 //output an integer value
 void outputInt(const char* key, uint32_t value);

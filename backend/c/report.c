@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "report.h"
+#include "mystdio.h"
 
 void outputStart(BOOL ok){
     fputs("{ \"ok\": ",stdout);
@@ -53,6 +54,27 @@ void outputInt(const char* key, uint32_t value){
     fputs("\": ",stdout);
     char buff[10];      //4 billion = 10 characters with trailing null.
     itoa(value, buff, 10);
+    fputs(buff,stdout);
+    fflush(0);
+}
+
+#define STRINGIFY(i) #i
+void outputSint(const char* key, int32_t value){
+    fputs(", \"",stdout);
+    fputs(key,stdout);
+    fputs("\": ",stdout);
+    char buff[11];      //4 billion = 10 characters with trailing null.
+    if(value == INT32_MIN){
+        fputs( STRINGIFY(INT_MIN) , stdout);
+    } else {
+        if( value < 0 ){
+            buff[0] = '-';
+            value=-value;
+            itoa(value, buff+1, 10);
+        } else {
+            itoa(value, buff, 10);
+        }
+    }
     fputs(buff,stdout);
     fflush(0);
 }
@@ -112,6 +134,14 @@ void success1(const char* key, uint32_t value){
     outputEnd();
     fflush(0);
 }
+
+void success1s(const char* key, int32_t value){
+    outputStart(TRUE);
+    outputSint(key,value);
+    outputEnd();
+    fflush(0);
+}
+
 void success2(const char* key1, uint32_t value1, const char* key2, uint32_t value2){
     outputStart(TRUE);
     outputInt(key1,value1);

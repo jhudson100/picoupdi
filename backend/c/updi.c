@@ -5,10 +5,11 @@
 #include "delays.h"
 #include "pico/stdlib.h"
 #include "pio.h"
+#include "mystdio.h"
 
-static unsigned bitRate = DEFAULT_BIT_RATE;
-unsigned gpioNumber = GPIO_NUMBER;
-unsigned guardTime = DEFAULT_GUARD_TIME_US;
+// static unsigned bitRate = DEFAULT_BIT_RATE;
+// unsigned gpioNumber = GPIO_NUMBER;
+unsigned backToBackDelay = DEFAULT_BACK_TO_BACK_DELAY;
 
 
 void sendBreak(){
@@ -42,7 +43,7 @@ void sendByte(uint8_t b){
     //without this, the avr eventually starts ignoring 
     //communication. Delay of 1us = Doesn't help.
     //Delay of 10us: OK
-    delay_us(guardTime);
+    delay_us(backToBackDelay);
 
     uint32_t s = b;
     uint32_t par = parities[b&0xf] ^ parities[(b>>4)&0xf];
@@ -195,9 +196,10 @@ void REPEAT_1(uint8_t count){
 
 }
 
-void enableUpdi(){
+bool enableUpdi(unsigned gpioNumber,unsigned bitRate){
     //initialize updi system for communication
-
+    
+    DEBUG("INITPIO");
     initPio(gpioNumber,bitRate);
 
     //set line low
@@ -218,53 +220,15 @@ void enableUpdi(){
 
     delay_ms(100);
 
-    pioEmptyReceiveQueue();
+    if(!pioEmptyReceiveQueue()){
+        return false;
+    }
 
     //send break in case AVR was stuck before
     sendBreak();
 
-    return;
-
-
-    //~ setOutput(0);
-    //~ delay_us(100);
-    //~ setInput();
-
-    //line must be low between 10-200us
-    //~ uart_set_break(uart,1);
-    //~ delay_us(100);
-    //~ uart_set_break(uart,0);
-
-    //Release line. UPDI will hold it low until it's ready for comm,
-    //but this is usually pretty fast.
-    //~ DEBUG("Waiting for line high");
-    //~ while( 0 == recvBit() ){
-    //~ }
-
-    //~ delay_us(1000);
-
-    //~ while(uart_is_readable(uart)){
-        //~ uart_getc(uart);
-    //~ }
-
-    //~ DEBUG("line went high");
-
-    //Then UPDI releases line and pull-up brings it high
-    //Within 200us - 13.5ms, send a sync character to initiate transmission
-    //~ sendSync();
-
-    //~ setInput();
-
-    //let everything stabilize
-    //~ delay_ms(10);
-
-    //~ //ensure avr is not stuck in some previous transaction
-    //~ sendBreak();
-
-    //~ DEBUG("connected");
-
-
-    //~ return;
+    return true;
+ 
 }
 
 
@@ -496,24 +460,24 @@ uint8_t LDS(uint32_t addr){
 
 }
 
-BOOL updiSetBitRate(uint32_t bitRate_){
-    bitRate = bitRate_;
-    if( pioInitialized() )
-        initPio(gpioNumber, bitRate);
-    return TRUE;
-}
+// BOOL updiSetBitRate(uint32_t bitRate_){
+//     bitRate = bitRate_;
+//     if( pioInitialized() )
+//         initPio(gpioNumber, bitRate);
+//     return TRUE;
+// }
 
-void updiSetGuardTime(unsigned microseconds){
-    guardTime = microseconds;
+void updiSetBackToBackDelay(unsigned microseconds){
+    backToBackDelay = microseconds;
 }
 
 //this will have no effect if called after pio initialized
-bool updiSetGPIO(unsigned gpioNumber_){
-    //don't enable pullup: UPDI target has
-    //its own 20k pullup, and we should
-    //not have a second one
-    if( pioInitialized() )
-        return false;
-    gpioNumber = gpioNumber_;
-    return true;
-}
+// bool updiSetGPIO(unsigned gpioNumber_){
+//     //don't enable pullup: UPDI target has
+//     //its own 20k pullup, and we should
+//     //not have a second one
+//     if( pioInitialized() )
+//         return false;
+//     gpioNumber = gpioNumber_;
+//     return true;
+// }

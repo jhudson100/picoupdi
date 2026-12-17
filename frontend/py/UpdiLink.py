@@ -59,10 +59,10 @@ debug = log.debug
 def hexStringToBytes(s:str) -> bytes:
     assert len(s) % 2 == 0
     return bytes( [ int(s[i:i+2],16) for i in range(0,len(s),2) ] )
-    
+
 class UpdiLink:
 
-    def __init__(self, port: "SerialPort",chip: chips.Chip|None, updiSpeed: int, ignoreSignature:bool):
+    def __init__(self, port: "SerialPort",chip: chips.Chip|None, gpio: int, updiSpeed: int, ignoreSignature:bool):
         self.connected=False
         self.connectCallbacks:list[Callable[["UpdiLink"],None]]=[]
         self.disconnectCallbacks:list[Callable[["UpdiLink"],None]]=[]
@@ -70,8 +70,8 @@ class UpdiLink:
         self.enableProgrammingOnConnect=True
         self.inConnect=False
         self.chip = chip
-        self.ignoreCount=0
         self.updiTimeout=2.0
+        self.gpio=gpio
         self.updiSpeed=updiSpeed
         self.ignoreSignature = ignoreSignature
 
@@ -117,7 +117,7 @@ class UpdiLink:
             time.sleep(0.5)
             self.port.discardInput()
 
-            self.UPDISPEED(self.updiSpeed)
+            # ~ self.UPDISPEED(self.updiSpeed)
 
             #we can enable programming even if we don't
             #know which chip model we have yet.
@@ -157,8 +157,8 @@ class UpdiLink:
         finally:
             self.inConnect=False
 
-    def UPDISPEED(self,v:int) -> None:
-        self._sendCommand(f"UPDISPEED {v}")
+    # ~ def UPDISPEED(self,v:int) -> None:
+        # ~ self._sendCommand(f"UPDISPEED {v}")
 
     def GET_VERSION(self) -> int:
         r = self._sendCommand("VERSION")
@@ -167,15 +167,15 @@ class UpdiLink:
     def CONNECT_UPDI(self) -> bool:
         debug("CONNECT_UPDI")
         self._sendCommand(f"TIMEOUT {round(self.updiTimeout*1000)}")
-        J = self._sendCommand("CONNECT_UPDI")
-        return J["already_connected"]
+        J = self._sendCommand(f"CONNECT_UPDI {self.gpio} {self.updiSpeed}")
+        return typing.cast(bool,J["already_connected"])
 
     def BREAK(self) -> None:
         self._sendCommand("BREAK")
 
-    def LDCS(self,addr) -> int:
+    def LDCS(self,addr:int) -> int:
         d = self._sendCommand(f"LDCS {addr}")
-        return d["value"]
+        return typing.cast(int,d["value"])
 
     def STCS(self,addr: int,value: int) -> None:
         self._sendCommand(f"STCS {addr} {value}")
@@ -204,23 +204,19 @@ class UpdiLink:
         v = self._sendCommand(f"LDS {addr}")
         et = time.time_ns()
         profiling.count("LDS",et-st)
-        return v["value"]
+        return typing.cast(int,v["value"])
 
     def ST(self,target: int, size: int, value: int) -> None:
         #Note that the size is 0, 1, or 2
         self._sendCommand(f"ST {target} {size} {value}")
 
-    def ST_NR(self,target: int, size: int, value: int) -> None:
-        #Note that the size is 0, 1, or 2
-        self._sendCommand(f"ST {target} {size} {value}", expectResponse=False)
-
-    def REP_ST(self, addr: int, data: bytes):
+    def REP_ST(self, addr: int, data: bytes|bytearray) -> None:
         self._sendCommand(f"REP_ST {addr} {len(data)}", sendExtra=data)
 
-    def ST_REPEAT(self,data:bytes) -> None:
+    def ST_REPEAT(self,data:bytes|bytearray) -> None:
         self._sendCommand(f"ST_REPEAT {len(data)}", sendExtra=data)
 
-    def ST_RV(self,addr: int, verify: bool, data:bytes) -> None:
+    def ST_RV(self,addr: int, verify: bool, data:bytes|bytearray) -> None:
         self._sendCommand(f"ST_RV {addr} {len(data)} {1 if verify else 0}", sendExtra=data)
 
     def LD_REPEAT(self,count:int) -> bytes:
@@ -237,16 +233,16 @@ class UpdiLink:
 
     def SIB(self) -> bytes:
         d = self._sendCommand(f"SIB")
-        return d["data"]
+        return hexStringToBytes(d["data"])
 
-    def STS_W(self, toWrite, toPoll, pollMask):
+    def STS_W(self, toWrite:list[tuple[int,int]], toPoll:int, pollMask:int) -> None:
         cmd = f"STS_W {len(toWrite)}"
         for addr,val in toWrite:
             cmd += f" {addr} {val}"
         cmd += f" {toPoll} {pollMask}"
         self._sendCommand(cmd)
 
-    def _sendCommand(self, cmd: str, sendExtra:None|bytes = None, expectResponse=True) -> dict["str",Any]:
+    def _sendCommand(self, cmd: str, sendExtra:None|bytes|bytearray = None) -> dict["str",Any]:
 
         st = time.time_ns()
 
@@ -258,50 +254,46 @@ class UpdiLink:
                 if not self.connected:
                     raise ProtocolError(f"UPDI connection not established for {cmd}")
 
-            debug("sendCommand:",cmd)
+            debug("--------------------top of sendCommand:",cmd)
 
+            debug("discardInput")
+            self.port.discardInput()
 
+            debug("send newline")
+            self.port.write(b"\n")
+            self.waitForPrompt()
+
+            debug("sending: ",cmd)
             self.port.write(cmd)
             self.port.write(b"\n")
             if sendExtra != None:
                 self.port.write(sendExtra)
 
-            if expectResponse:
-
-                #we might have some queued up data from
-                #past transactions, so discard them
-                debug("ignoreCount = ",self.ignoreCount)
-                for i in range(self.ignoreCount):
-                    data = self.waitForPrompt()
-                    print("IGNORE:",data)
-                self.ignoreCount=0
-
-                resp = self.waitForPrompt()
-                resp=resp.strip()
-                lines = resp.split("\n")
-                while lines and lines[0].startswith("DBG>"):
-                    lines.pop(0)
-                toDecode = "\n".join(lines).strip()
-                try:
-                    R = json.loads(toDecode)
-                except json.decoder.JSONDecodeError as e:
-                    print("RESP: ->"+resp+"<-")
-                    raise
-                if not R["ok"]:
-                    raise CommandException("Error",json=str(R))
-                return R #type:ignore
-            else:
-                self.ignoreCount+=1
-                return {}
+            debug("after command, wait for prompt")
+            resp = self.waitForPrompt()
+            resp=resp.strip()
+            lines = resp.split("\n")
+            while lines and lines[0].startswith("DBG>"):
+                lines.pop(0)
+            toDecode = "\n".join(lines).strip()
+            try:
+                R = json.loads(toDecode)
+            except json.decoder.JSONDecodeError as e:
+                print("RESP: ->"+resp+"<-")
+                raise
+            if not R["ok"]:
+                raise CommandException("Error",json=str(R))
+            return R #type:ignore
         finally:
             profiling.count("_sendCommand", time.time_ns()-st)
 
     def waitForPrompt(self) -> str:
+        debug("waitForPrompt")
         PROMPT="\n@@>"
         return self.waitForString(PROMPT)[:-len(PROMPT)]
 
     def waitForString(self,needle:str) -> str:
-        #debug("WAIT FOR STRING:",repr(needle))
+        debug("WAIT FOR STRING:",repr(needle))
         try:
             previousNewline=-1
             haystack=[]
@@ -314,9 +306,12 @@ class UpdiLink:
                     debug("RECEIVED:","".join(tmp))
                     previousNewline = len(haystack)-1
                 if haystack[-(len(needle)):] == needleL:
-                    # ~ debug(f"WAIT FOR STRING found {needle} and returns:",haystack)
-                    return "".join(haystack)
+                    hstr = "".join(haystack)
+                    debug(f"WAIT FOR STRING found search string '{repr(needle)}'")
+                    debug("    GOT:",hstr)
+                    return hstr
         except Exception as e:
+            debug("Exception, so far got:",haystack)
             # ~ debug(f"waitForString: waiting for {repr(needle)}:  Got exception {e}")
             # ~ debug("Before exception: Received:",haystack)
             raise

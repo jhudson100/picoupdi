@@ -25,7 +25,7 @@ except ImportError:
         sys.exit(0)
     else:
         sys.exit(1)
-        
+
 import argparse
 import sys
 import time
@@ -546,6 +546,7 @@ Commands (all are case insensitive):
 debugcommands = """
 The following are lower-level commands useful for testing and debugging.
 
+    backtoback N        Set back to back write delay in microseconds
     beginflashwrite     Begin flash write operation
     break               Send break
     clock N             Set target CPU clock to N (legal values
@@ -577,13 +578,12 @@ def main() -> None:
     parser.add_argument("--no-enable-programming", action="store_true",help="Don't enable programming mode upon UPDI connection")
     parser.add_argument("--no-disconnect", action="store_true",help="Don't reset the AVR and disconnect when done")
     c = ", ".join(chips.getChips())
+    parser.add_argument("--gpio", required=False,help="GPIO for UPDI")
     parser.add_argument("--chip", required=False,help=f"Chip model: One of: {c}")
     parser.add_argument("--ignoresig", required=False,action="store_true",help="Ignore signature mismatch")
     parser.add_argument("commands",action="store",nargs="*",help="Commands to execute")
     parser.add_argument("--help-debug",action="store_true",help=f"Show information about debugging and lower-level commands")
-    parser.add_argument("--updispeed",action="store",help="Set bit rate for UPDI communication."
-        "Value must be one of: 300, 1200, 2400, 4800, 9600, 14400, 19200, 38400, 57600, 64000, 75000, 115200, 230400, "
-        "460800, 500000, 750000, 921600")
+    parser.add_argument("--updispeed",action="store",help="Set bit rate for UPDI communication.")
     parser.add_argument("--timeout",action="store",help="Set timeout for communications in seconds. This affects both "
         "USB communication and UPDI communication. Must be > 0.001 and < 65000 ")
 
@@ -616,11 +616,11 @@ def main() -> None:
     if args.updispeed:
         updiSpeed = int(args.updispeed)
 
-    if updiSpeed not in [300, 1200, 2400, 4800, 9600, 14400, 19200, 38400, 57600, 64000, 75000, 115200, 230400, 460800, 500000, 750000, 921600]:
-        error("Bad value for --updispeed")
-        sys.exit(1)
+    gpio = 0
+    if args.gpio:
+        gpio = int(args.gpio)
 
-    port = SerialPort(chip, timeout, updiSpeed, args.ignoresig)
+    port = SerialPort(chip, timeout, gpio, updiSpeed, args.ignoresig)
 
     if args.no_enable_programming:
         port.avrLink.enableProgrammingOnConnect = False

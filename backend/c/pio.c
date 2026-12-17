@@ -177,12 +177,17 @@ BOOL pioGet(uint32_t* value, unsigned timeoutMS){
     return TRUE;
 }
 
-void pioEmptyReceiveQueue(){
+bool pioEmptyReceiveQueue(){
+    absolute_time_t deadline = make_timeout_time_ms(1000);
     do{
-        // DEBUG("CLEARING recv fifo");
+        if( time_reached(deadline) ){
+            return false;
+        }
+        DEBUG("CLEARING recv fifo");
         pio_sm_clear_fifos(pioR,stateMachineR);
         delay_ms(100);
     } while( pio_sm_get_rx_fifo_level(pioR,stateMachineR) > 0 );
+    return true;
 }
 
 bool pioInitialized(){

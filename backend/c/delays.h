@@ -1,3 +1,4 @@
+/*
 #pragma once
 //Automatically generated file; do not edit
 #include "util.h"
@@ -102,3 +103,4 @@ struct BitRate bitRates[] = {
     { 921600 , delay1085ns, delay271ns },
     {0,0,0}
 };
+*/

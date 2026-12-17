@@ -4,7 +4,7 @@ import time
 
 startTime = time.time()
 
-DEBUG=False
+DEBUG=True
 
 def debug(*args: Any) -> None:
     if DEBUG:

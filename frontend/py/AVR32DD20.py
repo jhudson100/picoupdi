@@ -84,14 +84,19 @@ class AVRxxDyzz(chips.Chip):
         waitUntilTrue(lambda: not self.getNVMControllerBusy(avrLink) )
 
 
+#datasheet for AVR16/32DD14/20 gives 0x95 for the 32's and 0x94 for the 16's
+#but an actual avr32dd14 has 0x94 for the second byte
+chips.registerChip("avr32dd32",   0x1100, ( 0x1e, 0x95, 0x38 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
+chips.registerChip("avr32dd28",   0x1100, ( 0x1e, 0x95, 0x39 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
+chips.registerChip("avr16dd32",   0x1100, ( 0x1e, 0x94, 0x31 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=16)  )
+chips.registerChip("avr16dd28",   0x1100, ( 0x1e, 0x94, 0x32 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=16)  )
+
+#from actual chip sample
+chips.registerChip("avr32dd14",   0x1100, ( 0x1e, 0x94, 0x34 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
+
 chips.registerChip("avr16dd14",   0x1100, ( 0x1e, 0x95, 0x34 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=16)  )
 chips.registerChip("avr16dd20",   0x1100, ( 0x1e, 0x95, 0x33 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=16)  )
-chips.registerChip("avr16dd28",   0x1100, ( 0x1e, 0x95, 0x32 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=16)  )
-chips.registerChip("avr16dd32",   0x1100, ( 0x1e, 0x95, 0x31 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=16)  )
-chips.registerChip("avr32dd14",   0x1100, ( 0x1e, 0x95, 0x3b ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
 chips.registerChip("avr32dd20",   0x1100, ( 0x1e, 0x95, 0x3a ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
-chips.registerChip("avr32dd28",   0x1100, ( 0x1e, 0x95, 0x39 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
-chips.registerChip("avr32dd32",   0x1100, ( 0x1e, 0x95, 0x38 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
 chips.registerChip("avr32db28",   0x1100, ( 0x1e, 0x95, 0x37 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
 chips.registerChip("avr32db32",   0x1100, ( 0x1e, 0x95, 0x36 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )
 chips.registerChip("avr32db48",   0x1100, ( 0x1e, 0x95, 0x35 ), lambda name: AVRxxDyzz(name, FLASH_SIZE=32)  )

@@ -5,9 +5,8 @@
 #define SYSTEM_CLOCK_MHZ 100
 #define BACKEND_VERSION 0x2658
 
-//GPIO for programming
+//GPIO for programming pin
 //0=top left
-//15=bottom left
 #define GPIO_NUMBER 0
 
 //UART for serial monitor
@@ -23,9 +22,14 @@
 
 //for updi communication, not pico <-> host
 //Conservative default; can adjust higher as needed.
-#define DEFAULT_BIT_RATE 38400
+#define DEFAULT_BIT_RATE 56800
 
 //small delay between bytes; AVR stops
-//responding if we send them back to back
-//10us works. Use conservative default.
-#define DEFAULT_GUARD_TIME_US 100
+//responding if we send bytes back to back
+//50us works sporadically
+//100us seems to be reliable
+#define DEFAULT_BACK_TO_BACK_DELAY 100
+
+//PWM GPIO. 15=bottom left corner. Section 4.5.2 gives
+//channel 
+#define PWM_GPIO 15

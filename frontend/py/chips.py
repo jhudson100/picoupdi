@@ -100,6 +100,8 @@ class Chip:
             if sig == alreadyRead[addr]:
                 matches.append(name)
         if len(matches) == 0:
+            for k,v in alreadyRead.items():
+                print( [hex(q) for q in v] )
             raise RuntimeError("Could not autodetect chip")
         if len(matches) == 1:
             info("Autodetected",matches[0])
@@ -108,10 +110,10 @@ class Chip:
             raise RuntimeError("Autodetected several possible chips:",
                 ",".join(matches))
 
-    def getFlashPageSize(self):
+    def getFlashPageSize(self) -> int:
         return self.FLASH_PAGE_SIZE
 
-    def getFlashStart(self):
+    def getFlashStart(self) -> int:
         return self.FLASH_START
 
     def writeCommandToNVMController(self,updiLink: "UpdiLink", cmd: int) -> None:
@@ -242,12 +244,12 @@ class Chip:
 chips: dict[str,Callable[ [str], Chip] ]={}
 sigs: list[ tuple[str,int,bytes] ] = []
 
-def registerChip( name:str, sigaddr, sig: tuple[int,int,int] , maker: Callable[ [str], Chip]) -> None :
+def registerChip( name:str, sigaddr: int, sig: tuple[int,int,int] , maker: Callable[ [str], Chip]) -> None :
     assert name not in chips
     chips[name] = maker
     sigs.append( (name,sigaddr,bytes(sig)) )
 
-def isChipNameKnown(name:str):
+def isChipNameKnown(name:str) -> bool:
     return name in chips
 
 def make(name:str) -> Chip:

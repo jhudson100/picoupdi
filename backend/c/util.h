@@ -31,7 +31,7 @@ static inline void delay_ms(unsigned ms){
     busy_wait_us(ms*1000);
 }
 
-#if 0
+#if 1
 static const char* hx = "0123456789abcdef";
 static void OUTU8(uint8_t v){
     fputs(" 0x",stdout);
