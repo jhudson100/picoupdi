@@ -62,7 +62,9 @@ def hexStringToBytes(s:str) -> bytes:
 
 class UpdiLink:
 
-    def __init__(self, port: "SerialPort",chip: chips.Chip|None, gpio: int, updiSpeed: int, ignoreSignature:bool):
+    def __init__(self, port: "SerialPort",
+                chip: chips.Chip|None, gpio: int, updiSpeed: int, ignoreSignature:bool,
+                updiTimeout:float):
         self.connected=False
         self.connectCallbacks:list[Callable[["UpdiLink"],None]]=[]
         self.disconnectCallbacks:list[Callable[["UpdiLink"],None]]=[]
@@ -70,13 +72,10 @@ class UpdiLink:
         self.enableProgrammingOnConnect=True
         self.inConnect=False
         self.chip = chip
-        self.updiTimeout=2.0
+        self.updiTimeout=int(round(1000000*updiTimeout))
         self.gpio=gpio
         self.updiSpeed=updiSpeed
         self.ignoreSignature = ignoreSignature
-
-    def setUpdiTimeout(self, updiTimeout: float) -> None:
-        self.updiTimeout = updiTimeout
 
     def addConnectCallback(self,c:Callable[["UpdiLink"],None]) -> None:
         self.connectCallbacks.append(c)
@@ -166,8 +165,7 @@ class UpdiLink:
 
     def CONNECT_UPDI(self) -> bool:
         debug("CONNECT_UPDI")
-        self._sendCommand(f"TIMEOUT {round(self.updiTimeout*1000)}")
-        J = self._sendCommand(f"CONNECT_UPDI {self.gpio} {self.updiSpeed}")
+        J = self._sendCommand(f"CONNECT_UPDI {self.gpio} {self.updiSpeed} {self.updiTimeout}")
         return typing.cast(bool,J["already_connected"])
 
     def BREAK(self) -> None:
@@ -247,7 +245,7 @@ class UpdiLink:
         st = time.time_ns()
 
         try:
-            if cmd.split()[0] in ["VERSION", "CONNECT_UPDI", "UPDISPEED", "TIMEOUT"]:
+            if cmd.split()[0] in ["VERSION", "CONNECT_UPDI"]:
                 #can issue this command even if UPDI link not established
                 pass
             else:
@@ -311,7 +309,7 @@ class UpdiLink:
                     debug("    GOT:",hstr)
                     return hstr
         except Exception as e:
-            debug("Exception, so far got:",haystack)
+            debug("Exception, so far got:", "".join(haystack) )
             # ~ debug(f"waitForString: waiting for {repr(needle)}:  Got exception {e}")
             # ~ debug("Before exception: Received:",haystack)
             raise

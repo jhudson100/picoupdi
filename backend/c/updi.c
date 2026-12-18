@@ -6,6 +6,7 @@
 #include "pico/stdlib.h"
 #include "pio.h"
 #include "mystdio.h"
+#include "report.h"
 
 // static unsigned bitRate = DEFAULT_BIT_RATE;
 // unsigned gpioNumber = GPIO_NUMBER;
@@ -41,8 +42,7 @@ void sendByte(uint8_t b){
     DEBUGU8("sendByte",b);
 
     //without this, the avr eventually starts ignoring 
-    //communication. Delay of 1us = Doesn't help.
-    //Delay of 10us: OK
+    //communication
     delay_us(backToBackDelay);
 
     uint32_t s = b;
@@ -58,29 +58,31 @@ void sendSync(){
     sendByte(0x55);
 }
 
-//milliseconds
-uint16_t updiReceiveTimeout=4000;
+//milliseconds: Even at 10kbps, we should get a byte back in
+// <1ms
+uint16_t updiReceiveTimeout=50;
 
 void setReceiveTimeout(uint16_t msec){
     updiReceiveTimeout = msec;
 }
 
 
+//if ptr is null: Raise error
+//if ptr is not null: Store error information to destination and return -1
 static inline
 uint8_t recvByte(){
 
-
     DEBUG("recvByte()");
-    setUPDILED(TRUE);
+    // setUPDILED(TRUE);
 
     uint32_t sdata;
 
     if(!pioGet(&sdata,updiReceiveTimeout)){
-        setUPDILED(FALSE);
-        TimeoutError("Timed out on receive",0);
+        // setUPDILED(FALSE);
+        TimeoutError("Timeout on receive",0);
     }
 
-    setUPDILED(FALSE);
+    // setUPDILED(FALSE);
 
     //sspdddddddd
 
@@ -91,11 +93,13 @@ uint8_t recvByte(){
 
     unsigned expectedParity = parities[v&0xf] ^ parities[(v>>4)&0xf];
 
-    if(stop1 != 1 || stop2 != 1)
-        FrameError("Stops", v,parity, (stop1<<1) | stop2);
+    if(stop1 != 1 || stop2 != 1){
+        FrameError("Bad stop bits", v,parity, (stop1<<1) | stop2);
+    }
 
-    if(expectedParity != parity)
+    if(expectedParity != parity){
         ParityError("Parity error", v,parity,(stop1<<1)|stop2);
+    }
 
     DEBUGU8("Received",v);
     return v;
@@ -103,24 +107,13 @@ uint8_t recvByte(){
 
 
 static inline
-void waitAck(){
-    //Wait for an ack byte
-
-    //~ setInput();
-
-    //wait for a quarter of a bit time (guard bit).
-    //This also lets the pull-up
-    //bring the line high (although it should
-    //have been high from the stop bit)
-    //and avoids bus contention and spurious start bit
-    //detection
-    //~ quarterBitTimeDelayFunc();
-
-    uint8_t b = recvByte();
-    if(b != 0x40){
-        ProtocolError("WaitAck",b);
+bool waitAck(){
+    uint8_t b;
+    b = recvByte();
+    if( b != 0x40){
+        ProtocolError("Expected ACK",b);
     }
-    return;
+    return true;
 }
 
 uint32_t LD(PointerType ptrType, DataSize dataSize){
@@ -196,8 +189,9 @@ void REPEAT_1(uint8_t count){
 
 }
 
-bool enableUpdi(unsigned gpioNumber,unsigned bitRate){
+bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     //initialize updi system for communication
+    setReceiveTimeout(updiTimeout);
     
     DEBUG("INITPIO");
     initPio(gpioNumber,bitRate);

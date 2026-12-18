@@ -8,8 +8,8 @@ static const int T_STATE_MACHINE ;
 static const int R_STATE_MACHINE ;
 static PIO pioT = pio0;
 static PIO pioR = pio1;
-static uint stateMachineT;
-static uint stateMachineR;
+static uint stateMachineT=0xffffffff;
+static uint stateMachineR=0xffffffff;
 static uint offsetT;
 static uint offsetR;
 static bool pioActive=false;
@@ -33,6 +33,10 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
         pio_sm_set_enabled(pioR,stateMachineR,0);
         pio_remove_program(pioT,progT,offsetT);
         pio_remove_program(pioR,progR,offsetR);
+        pio_sm_unclaim(pioT,stateMachineT);
+        pio_sm_unclaim(pioR,stateMachineR);
+        stateMachineT=0xffffffff;
+        stateMachineR=0xffffffff;
         pioActive=false;
         return;
     }
@@ -45,16 +49,22 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     offsetT = pio_add_program(pioT,&sendPio_program);
     offsetR = pio_add_program(pioR,&recvPio_program);
     
-    stateMachineT = pio_claim_unused_sm(pioT,true);
-    stateMachineR = pio_claim_unused_sm(pioR,true);
+    stateMachineT = pio_claim_unused_sm(pioT,false);
+    stateMachineR = pio_claim_unused_sm(pioR,false);
+
+    if( stateMachineT < 0 || stateMachineR < 0 ){
+        DEBUG("NO STATE MACHINE");
+        fputs("NO STATE MACHINE\n",stdout);
+        return;
+    }
     
     pio_sm_config confT = sendPio_program_get_default_config(offsetT);
     pio_sm_config confR = recvPio_program_get_default_config(offsetR);
 
     //set clock divider
     //PIO program takes 16 PIO cycles per bit
-    sm_config_set_clkdiv( &confT, 1000000.0f*SYSTEM_CLOCK_MHZ/(16.0f*bitRate));
-    sm_config_set_clkdiv( &confR, 1000000.0f*SYSTEM_CLOCK_MHZ/(16.0f*bitRate));
+    sm_config_set_clkdiv( &confT, F_CPU/(16.0f*bitRate));
+    sm_config_set_clkdiv( &confR, F_CPU/(16.0f*bitRate));
 
     //associate pins with GPIO's
     sm_config_set_in_pins( &confT, gpioNumber );
@@ -85,9 +95,6 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     //is empty to decide if data has been sent.
     // sm_config_set_fifo_join(&confT, PIO_FIFO_JOIN_TX);
     sm_config_set_fifo_join(&confR, PIO_FIFO_JOIN_RX);
-
-    //no need to set shift directions
-    //since 'right-shift' is the default
 
     //apply conf. Also clears the fifos.
     int rv = pio_sm_init(pioT, stateMachineT, offsetT, &confT );
@@ -178,14 +185,14 @@ BOOL pioGet(uint32_t* value, unsigned timeoutMS){
 }
 
 bool pioEmptyReceiveQueue(){
-    absolute_time_t deadline = make_timeout_time_ms(1000);
+    absolute_time_t deadline = make_timeout_time_ms(200);
     do{
         if( time_reached(deadline) ){
             return false;
         }
         DEBUG("CLEARING recv fifo");
         pio_sm_clear_fifos(pioR,stateMachineR);
-        delay_ms(100);
+        delay_ms(50);
     } while( pio_sm_get_rx_fifo_level(pioR,stateMachineR) > 0 );
     return true;
 }

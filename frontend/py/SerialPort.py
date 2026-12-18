@@ -21,11 +21,13 @@ from chips import Chip
 DEBUG=False
 
 class SerialPort:
-    def __init__(self,chip:Chip|None,timeout:float, gpio: int, updiSpeed:int, ignoreSignature:bool) -> None:
+    def __init__(self,chip:Chip|None,serialTimeout:float, gpio: int, updiSpeed:int, updiTimeout: float, ignoreSignature:bool) -> None:
         self.portname:str|None = None
         self.port: Any|None = None
-        self.avrLink = UpdiLink(self,chip,gpio, updiSpeed,ignoreSignature)
-        self.timeout = timeout
+        self.avrLink = UpdiLink(self, chip=chip, gpio=gpio, updiSpeed=updiSpeed,
+            updiTimeout=updiTimeout, ignoreSignature=ignoreSignature
+        )
+        self.serialTimeout = serialTimeout
 
     def setPortName(self,name:str) -> None:
         """Set serial port name. It is an error
@@ -45,7 +47,7 @@ class SerialPort:
         if not self.portname:
             raise ProtocolError("No serial port specified, and could not find one with scanning")
 
-        self.port = serial.Serial(self.portname,115200,timeout=self.timeout)
+        self.port = serial.Serial(self.portname,115200,timeout=self.serialTimeout)
         self.port.reset_input_buffer()
         self.port.reset_output_buffer()
 

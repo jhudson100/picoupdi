@@ -20,7 +20,7 @@ void ST(PointerType ptrType, DataSize dataSize, uint32_t data);
 uint32_t LD(PointerType ptrType, DataSize dataSize);
 uint8_t LDCS(uint8_t addr);
 void STCS(uint8_t addr,uint8_t data);
-bool enableUpdi(unsigned gpioNumber, unsigned bitRate);
+bool enableUpdi(unsigned gpioNumber, unsigned bitRate, unsigned updiTimeout);
 void ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne);
 void LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne);
 uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badValue);

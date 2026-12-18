@@ -6,12 +6,18 @@ SDK=/usr/local/pico-sdk
 #DEBUG_ADAPTER_SERIAL=
 DEBUG_ADAPTER_SERIAL=-c "adapter serial $(RP_DEBUG_PROBE_SERIAL)"
 
+#uncomment to build in debug mode
+DEBUG=-DCMAKE_BUILD_TYPE=Debug
+
 all:
 	cd build && env PICO_SDK_PATH=$(SDK) make
 
 conf:
 	mkdir -p build
-	env PICO_SDK_PATH=$(SDK) cmake -S . -B build
+	env PICO_SDK_PATH=$(SDK) cmake $(DEBUG) -S . -B build
+
+debug:
+	python doDebug.py $(DEBUG_ADAPTER_SERIAL)
 
 #use picotool; requires stdio usb to be enabled
 pflash: all

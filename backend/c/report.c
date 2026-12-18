@@ -150,63 +150,8 @@ void success2(const char* key1, uint32_t value1, const char* key2, uint32_t valu
     fflush(0);
 }
 
-#define MAX_ERROR_MESSAGE_LENGTH 32
 
-//for error handling in lieu of exceptions:
-//If an error occurs, we set these variables and
-//do a longjmp back into main
-enum ErrorType {
-    NO_ERROR=0, PARITY_ERROR=1, FRAME_ERROR=2,
-    PROTOCOL_ERROR=3, TIMEOUT_ERROR=4, VERIFICATION_ERROR=5,
-    INTERNAL_ERROR=6
-};
-
-struct ParityError{
-    uint8_t value;
-    uint8_t parity;
-    uint8_t stops;
-};
-
-struct FrameError{
-    uint8_t value;
-    uint8_t parity;
-    uint8_t stops;
-};
-
-struct VerificationError{
-    uint16_t index;
-    uint8_t value;
-    uint8_t expected;
-};
-
-struct TimeoutError{
-    uint8_t value;
-};
-
-struct ProtocolError{
-    uint8_t value;
-};
-
-struct InternalError{
-    uint32_t value;
-};
-
-union ErrorInfoData {
-    struct ParityError parityError;
-    struct FrameError frameError;
-    struct VerificationError verificationError;
-    struct ProtocolError protocolError;
-    struct TimeoutError timeoutError;
-    struct InternalError internalError;
-};
-
-struct ErrorInfo{
-    enum ErrorType type;
-    char msg[MAX_ERROR_MESSAGE_LENGTH];
-    union ErrorInfoData info;
-};
-
-struct ErrorInfo errorInfo;
+ErrorInfo errorInfo;
 extern jmp_buf errorJumpBuffer;
 
 void copyErrorMessage(char* dest, const char* src){
@@ -214,35 +159,48 @@ void copyErrorMessage(char* dest, const char* src){
     errorInfo.msg[MAX_ERROR_MESSAGE_LENGTH-1] = '\0';
 }
 
+void initParityError(ErrorInfo* errorInfo,const char* msg, uint8_t value, uint8_t parity, uint8_t stops){
+    errorInfo->type = PARITY_ERROR;
+    copyErrorMessage(errorInfo->msg,msg);
+    errorInfo->info.parityError.value=value;
+    errorInfo->info.parityError.parity = parity;
+    errorInfo->info.parityError.stops = stops;
+}
+
 void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t stops){
-    errorInfo.type = PARITY_ERROR;
-    copyErrorMessage(errorInfo.msg,msg);
-    errorInfo.info.parityError.value=value;
-    errorInfo.info.parityError.parity = parity;
-    errorInfo.info.parityError.stops = stops;
+    initParityError(&errorInfo,msg,value,parity,stops);
     longjmp(errorJumpBuffer,1);
 }
 
+void initFrameError(ErrorInfo* errorInfo, const char* msg, uint8_t value, uint8_t parity, uint8_t stops){
+    errorInfo->type = FRAME_ERROR;
+    copyErrorMessage(errorInfo->msg,msg);
+    errorInfo->info.frameError.value=value;
+    errorInfo->info.frameError.parity = parity;
+    errorInfo->info.frameError.stops = stops;
+}
 void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t stops){
-    errorInfo.type = FRAME_ERROR;
-    copyErrorMessage(errorInfo.msg,msg);
-    errorInfo.info.frameError.value=value;
-    errorInfo.info.frameError.parity = parity;
-    errorInfo.info.frameError.stops = stops;
+    initFrameError(&errorInfo,msg,value,parity,stops);
     longjmp(errorJumpBuffer,1);
 }
 
+void initProtocolError(ErrorInfo* errorInfo, const char* msg, uint8_t value){
+    errorInfo->type = PROTOCOL_ERROR;
+    copyErrorMessage(errorInfo->msg,msg);
+    errorInfo->info.protocolError.value=value;
+}
 void ProtocolError(const char* msg, uint8_t value){
-    errorInfo.type = PROTOCOL_ERROR;
-    copyErrorMessage(errorInfo.msg,msg);
-    errorInfo.info.protocolError.value=value;
+    initProtocolError(&errorInfo,msg,value);
     longjmp(errorJumpBuffer,1);
 }
 
+void initTimeoutError(ErrorInfo* errorInfo,const char* msg, uint8_t value){
+    errorInfo->type = TIMEOUT_ERROR;
+    copyErrorMessage(errorInfo->msg,msg);
+    errorInfo->info.timeoutError.value = value;
+}
 void TimeoutError(const char* msg, uint8_t value){
-    errorInfo.type = TIMEOUT_ERROR;
-    copyErrorMessage(errorInfo.msg,msg);
-    errorInfo.info.timeoutError.value = value;
+    initTimeoutError(&errorInfo,msg,value);
     longjmp(errorJumpBuffer,1);
 }
 

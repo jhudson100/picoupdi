@@ -58,6 +58,9 @@ char* nextToken(char* toScan){
     return ret;
 }
 
+#warning
+int stdio_inchars(char* b, int len);
+
 //read line into p and terminate with null (newline
 //is not stored). maxLength = total length of buffer,
 //including null byte. If newline is not encountered
@@ -66,7 +69,14 @@ BOOL readLine(char* p, unsigned maxLength){
     while(1){
         if( maxLength == 0 )
             return FALSE;
-        char c = fgetc(stdin);
+
+        #warning
+        status_led_set_state(1);
+        char c;
+        stdio_inchars(&c,1);
+        // char c = fgetc(stdin);
+        status_led_set_state(0);
+
 
         if( c == '\r' || c == '\n' ){
             *p='\0';
@@ -100,6 +110,7 @@ void do_st_repeat(uint16_t size){
     uint8_t* B = scratchSpace;
     uint16_t ctr=size;
     while(ctr>0){
+        #warning
         uint8_t rv = fread(B,1,1,stdin);
         if( 1 != rv ){
             ProtocolError("fread",rv);
@@ -150,6 +161,7 @@ void CMD_ST_RV(){
     uint8_t* B = scratchSpace;
     uint16_t ctr=size;
     while(ctr>0){
+        #warning
         uint8_t rv = fread(B,1,1,stdin);
         if( 1 != rv ){
             ProtocolError("fread",rv);
@@ -257,7 +269,7 @@ void CMD_VERSION(){
 
 void CMD_CONNECT_UPDI(){
     DEBUG("CONNECTUPDI");
-    //CONNECT_UPDI gpio bitrate
+    //CONNECT_UPDI gpio bitrate updiTimeoutUs
     char* p = nextToken(0);
     if(!p)
         ProtocolError("No gpio",0);
@@ -266,8 +278,12 @@ void CMD_CONNECT_UPDI(){
     if(!p)
         ProtocolError("No bitrate",0);
     unsigned bitRate = atol(p);
+    p = nextToken(0);
+    if(!p)
+        ProtocolError("No timeout",0);
+    unsigned updiTimeoutMicrosec = atol(p);
     DEBUG("ENABLEUPDI");
-    if( enableUpdi(gpio,bitRate) )
+    if( enableUpdi(gpio,bitRate,updiTimeoutMicrosec) )
         success1("already_connected",0);
     else
         InternalError("Could not enable updi",0);
@@ -370,14 +386,14 @@ void CMD_LDS(){
 }
 
 
-void CMD_TIMEOUT(){
-    char* p = nextToken(0);
-    if(!p)
-        ProtocolError("No timeout",0);
-    uint16_t timeout = atol(p);
-    setReceiveTimeout(timeout);
-    success0();
-}
+// void CMD_TIMEOUT(){
+//     char* p = nextToken(0);
+//     if(!p)
+//         ProtocolError("No timeout",0);
+//     uint16_t timeout = atol(p);
+//     setReceiveTimeout(timeout);
+//     success0();
+// }
 
 // void CMD_UPDISPEED(){
 //     char* p = nextToken(0);
@@ -539,6 +555,7 @@ void processLine()
         ProtocolError("Line is too long",0);
     }
 
+
     char* action = nextToken(line);
     if(!action){
         ProtocolError("Bad action",0);
@@ -566,7 +583,7 @@ void processLine()
     ELSEIF( BREAK )
     ELSEIF( KEY )
     ELSEIF( SIB )
-    ELSEIF( TIMEOUT )
+    // ELSEIF( TIMEOUT )
     ELSEIF( BACKTOBACK )
     ELSEIF( SERIAL )
     ELSEIF( PWM )

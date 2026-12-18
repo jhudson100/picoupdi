@@ -402,7 +402,7 @@ def process_command(port:SerialPort, cmdlist: list[str]) -> None:
         chipHasBeenErased = False
     elif cmd == "getsib":
         sib = port.avrLink.SIB()
-        familyID,nvmVersion0,nvmVersion1,nvmVersion2,ocdVersion0,ocdVersion1,ocdVersion2,dbgOscFreq = struct.unpack_from("7s1x3b3b1x1b", bytes(sib) )
+        familyID,nvmVersion0,nvmVersion1,nvmVersion2,ocdVersion0,ocdVersion1,ocdVersion2,dbgOscFreq = struct.unpack_from("7s1x3B3B1x1B", bytes(sib) )
         print("Family:",familyID)
         print("nvmVersion:",hex(nvmVersion0),hex(nvmVersion1),hex(nvmVersion2))
         print("ocdVersion:",hex(ocdVersion0),hex(ocdVersion1),hex(ocdVersion2))
@@ -584,9 +584,9 @@ def main() -> None:
     parser.add_argument("commands",action="store",nargs="*",help="Commands to execute")
     parser.add_argument("--help-debug",action="store_true",help=f"Show information about debugging and lower-level commands")
     parser.add_argument("--updispeed",action="store",help="Set bit rate for UPDI communication.")
-    parser.add_argument("--timeout",action="store",help="Set timeout for communications in seconds. This affects both "
-        "USB communication and UPDI communication. Must be > 0.001 and < 65000 ")
-
+    parser.add_argument("--timeout",action="store",help="Set timeout for communications in seconds")
+    parser.add_argument("--upditimeout",action="store",help="Set timeout for UPDI response in seconds")
+    parser.add_argument("--interbytedelay",action="store",help="Set delay between bytes sent")
     args = parser.parse_args()
 
     if args.list:
@@ -604,7 +604,7 @@ def main() -> None:
         chip = None
 
     if not args.timeout:
-        timeout = 5.0
+        timeout = 0.5
     else:
         timeout = float(args.timeout)
         if timeout < 0.001 or timeout > 65000:
@@ -620,7 +620,8 @@ def main() -> None:
     if args.gpio:
         gpio = int(args.gpio)
 
-    port = SerialPort(chip, timeout, gpio, updiSpeed, args.ignoresig)
+    port = SerialPort(chip=chip, serialTimeout=timeout, gpio=gpio, updiSpeed=updiSpeed,
+        updiTimeout=args.updiTimeout if args.upditimeout else 0.1, ignoreSignature=True if args.ignoresig else False)
 
     if args.no_enable_programming:
         port.avrLink.enableProgrammingOnConnect = False
@@ -638,7 +639,6 @@ def main() -> None:
     if backendVersion != EXPECTED_BACKEND_VERSION:
         error(f"Backend version mismatch: Expected {EXPECTED_BACKEND_VERSION:08x} but got {backendVersion:08x}")
 
-    port.avrLink.setUpdiTimeout(0.95 * timeout)
     port.avrLink.connectToUPDI()
 
     try:
