@@ -1,0 +1,58 @@
+;tx/rx pio
+
+;set rp2040 pullup to be active
+;pindir=1: output. pindir=0: input
+
+CHECK: Do we need pullup active? AVR documentation
+seems to say not but examples show it
+
+;to send data: write start bit, data bits, parity bit, stop bits to fifo
+;To send break: reset clock divider to be slower,
+;send 0 to pio, then reset divider
+;when pio signals it's done
+.program sendData
+.wrap_target
+    set pindirs, 0  ;input
+    pull
+    set pins 1
+    set pindirs, 1  ;output
+    out 1 [15]
+    out 1 [15]
+    out 1 [15]
+    out 1 [15]
+
+    out 1 [15]
+    out 1 [15]
+    out 1 [15]
+    out 1 [15]
+
+    out 1 [15]
+    out 1 [15]
+    out 1 [15]
+    out 1 [15]
+    
+    push        ;signal to CPU that we're done
+    .wrap
+
+    
+;receive data
+.program recvData
+.wrap_target
+    wait 0 pin 0 [23]   ;start bit
+    in pins [15]    ;d0    
+    in pins [15]    ;d1
+    in pins [15]    ;d2
+    in pins [15]    ;d3
+
+    in pins [15]    ;d4
+    in pins [15]    ;d5
+    in pins [15]    ;d6
+    in pins [15]    ;d7
+    
+    in pins [15]    ;p
+    in pins [15]    ;s1
+    in pins         ;s2
+    push
+.wrap
+
+    
