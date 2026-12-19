@@ -5,7 +5,6 @@
 #include "delays.h"
 #include "pico/stdlib.h"
 #include "pio.h"
-#include "mystdio.h"
 #include "report.h"
 
 // static unsigned bitRate = DEFAULT_BIT_RATE;
@@ -19,13 +18,13 @@ void sendBreak(){
     //send break to remote. Datasheet recommends we
     //pull line low for 25 msec and do it twice.
 
-    pioPut(0xffffffff,false);
+    pioPut12(0xffffffff); //initiate break condition
     delay_ms(25);
-    pioPut(0,false);  //value is irrelevant
+    pioPut12(0);  //value is irrelevant
     delay_ms(1);
-    pioPut(0xffffffff,false);
+    pioPut12(0xffffffff);
     delay_ms(25);
-    pioPut(0,false);  //value is irrelevant
+    pioPut12(0);  //value is irrelevant
     delay_ms(100);
     pioEmptyReceiveQueue();
     return;
@@ -48,13 +47,14 @@ void sendByte(uint8_t b){
     uint32_t s = b;
     uint32_t par = parities[b&0xf] ^ parities[(b>>4)&0xf];
     s |= par << 8;
-    pioPut(s,true);
+    pioPut(s);
 }
 
 static inline
 void sendSync(){
     //Send a sync byte
     DEBUG("sync");
+    pioEmptyReceiveQueue();
     sendByte(0x55);
 }
 
@@ -73,32 +73,53 @@ static inline
 uint8_t recvByte(){
 
     DEBUG("recvByte()");
-    // setUPDILED(TRUE);
 
     uint32_t sdata;
 
     if(!pioGet(&sdata,updiReceiveTimeout)){
-        // setUPDILED(FALSE);
-        TimeoutError("Timeout on receive",0);
+        DEBUG("===========RECEIVE TIMEOUT===============");
+        //See if we can retrieve an error condition from the AVR
+        sendBreak();
+
+        //LDCS 2: Status B register
+        sendSync();
+        sendByte( 0b1000'0000 | 1 );
+        if(!pioGet(&sdata,updiReceiveTimeout)){
+            TimeoutError("Timeout on receive, no status",0xff);
+        } else {
+            DEBUGU8("UPDI reports error status",sdata);
+            //sdata will have start, parity, and stop bits
+            //mask start and stop bits
+            sdata >>= 1;        //remove start bit
+            sdata &= 0xff;      //mask parity and stop bits
+            TimeoutError("Timeout on receive, status",sdata);
+        }
     }
 
-    // setUPDILED(FALSE);
 
-    //sspdddddddd
-
-    uint8_t v = sdata & 0xff;
-    unsigned parity = 1 & (sdata >> 8);
-    unsigned stop1 = 1 & (sdata>>9);
-    unsigned stop2 = 1 & (sdata>>10);
+    //sdata also has start bit
+    unsigned start  = sdata & 0b000000000001;
+    unsigned v      = sdata & 0b000111111110;
+    unsigned parity = sdata & 0b001000000000;
+    unsigned stop1 =  sdata & 0b010000000000;
+    unsigned stop2 =  sdata & 0b100000000000;
+    v >>= 1;
+    parity >>= 9;
+    stop1 >>= 10;
+    stop2 >>= 11;
 
     unsigned expectedParity = parities[v&0xf] ^ parities[(v>>4)&0xf];
 
+    if( start != 0 ){
+        InternalError("Bad start bit",start);
+    }
+
     if(stop1 != 1 || stop2 != 1){
-        FrameError("Bad stop bits", v,parity, (stop1<<1) | stop2);
+        FrameError("Bad stop bits", v,parity, stop1,stop2);
     }
 
     if(expectedParity != parity){
-        ParityError("Parity error", v,parity,(stop1<<1)|stop2);
+        ParityError("Parity error", v,parity,stop1,stop2);
     }
 
     DEBUGU8("Received",v);
@@ -113,6 +134,7 @@ bool waitAck(){
     if( b != 0x40){
         ProtocolError("Expected ACK",b);
     }
+    DEBUG("ACK ok (0x40)");
     return true;
 }
 
@@ -192,25 +214,45 @@ void REPEAT_1(uint8_t count){
 bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     //initialize updi system for communication
     setReceiveTimeout(updiTimeout);
-    
+
+    #warning make a define for this number PIO0 to correspond to T state machine
+    gpio_set_function(gpioNumber,GPIO_FUNC_PIO0);
+    gpio_set_pulls(gpioNumber,false,false);  //pull up only; Microchip says not to use pull downs at all
+    gpio_set_input_enabled(gpioNumber,true);
+    #warning check these
+    gpio_set_slew_rate(gpioNumber,GPIO_SLEW_RATE_FAST);
+    gpio_set_drive_strength(gpioNumber,GPIO_DRIVE_STRENGTH_12MA);
+
+
+    #warning debugging also remove debugging code from pio program
+    gpio_set_function(0,GPIO_FUNC_PIO1);
+    gpio_set_pulls(0,false,false); 
+    gpio_set_input_enabled(0,true);
+    #warning check these
+    gpio_set_slew_rate(0,GPIO_SLEW_RATE_FAST);
+    gpio_set_drive_strength(0,GPIO_DRIVE_STRENGTH_12MA);
+
+
     DEBUG("INITPIO");
     initPio(gpioNumber,bitRate);
 
     //set line low
     //must be low >200ns and <1us, but
     //AVR's don't seem to mind if it's held low longer.
-    pioPut(0xffffffff,false);
+    pioPut12(0xffffffff);
     delay_us(1);
     //release line; UPDI holds it low until it's ready
     //for communication; this is always <200us
-    pioPut(0x00,false);
-
+    pioPut12(0);       //value is ignored; this is just to release the break
+    
     //must send sync character within 14000us = 14ms
     //must not send before 200us
     delay_us(500);
 
+    pioEmptyReceiveQueue();
+
     //parity=0
-    pioPut(0x55,false);
+    pioPut(0x055);
 
     delay_ms(100);
 
@@ -218,6 +260,7 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
         return false;
     }
 
+    DEBUG("Sending break at end of init");
     //send break in case AVR was stuck before
     sendBreak();
 
@@ -328,7 +371,7 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
 
     uint16_t idx=0;
     uint16_t badIndex=lengthMinusOne+1;
-    BOOL ok=TRUE;
+    bool ok=false;
 
     sendSync();
 
@@ -337,7 +380,7 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
 
     uint8_t v = recvByte();
     if( *data != v ){
-        ok=FALSE;
+        ok=false;
         *badValue = v;
     } else {
         data++;
@@ -353,7 +396,7 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
         v = recvByte();
 
         if(ok && *data != v ){
-            ok=FALSE;
+            ok=false;
             *badValue=v;
             badIndex=idx;
         }

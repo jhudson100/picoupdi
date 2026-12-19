@@ -3,6 +3,8 @@
 #include "sendReceive.pio.h"
 #include "conf.h"
 #include "report.h"
+#include "pio.h"
+#include "hardware/dma.h"
 
 static const int T_STATE_MACHINE ;
 static const int R_STATE_MACHINE ;
@@ -15,35 +17,51 @@ static uint offsetR;
 static bool pioActive=false;
 const pio_program_t* progT = &sendPio_program;
 const pio_program_t* progR = &recvPio_program;
+static int gpioNumber = -1;
+static int dmaChannel = -1;
+
+#define RECV_BUFFER_BITS 10
+#define RECV_BUFFER_SIZE_BYTES (1<<RECV_BUFFER_BITS)
+#define RECV_BUFFER_SIZE_WORDS (RECV_BUFFER_SIZE_BYTES/4)
+static uint32_t recvBuffer[RECV_BUFFER_SIZE_WORDS];
+static unsigned recvBufferNextToTake=0;
+
+void stopPio(){
+    DEBUG("SHUTTING DOWN PIO");
+    if( !pioActive ){
+        DEBUG("PIO WAS ALREADY SHUTDOWN");
+        return;
+    }
+    DEBUG("STOP PIO");
+
+    dma_channel_abort(dmaChannel);
+    dma_channel_unclaim(dmaChannel);
+    dmaChannel=-1;
+
+    pio_sm_set_enabled(pioT,stateMachineT,0);
+    pio_sm_set_enabled(pioR,stateMachineR,0);
+    pio_remove_program(pioT,progT,offsetT);
+    pio_remove_program(pioR,progR,offsetR);
+    pio_sm_unclaim(pioT,stateMachineT);
+    pio_sm_unclaim(pioR,stateMachineR);
+    stateMachineT=0xffffffff;
+    stateMachineR=0xffffffff;
+    pioActive=false;
+    return;
+}
+
 
 void initPio(unsigned gpioNumber_, unsigned bitRate){
-    //if bitRate is zero: Stop PIO
-    static int gpioNumber = -1;
      
     gpioNumber = gpioNumber_;
 
     if(bitRate == 0 ){
-       DEBUG("SHUTTING DOWN PIO");
-        if( !pioActive ){
-            DEBUG("PIO WAS ALREADY SHUTDOWN");
-            return;
-        }
-        DEBUG("STOP PIO");
-        pio_sm_set_enabled(pioT,stateMachineT,0);
-        pio_sm_set_enabled(pioR,stateMachineR,0);
-        pio_remove_program(pioT,progT,offsetT);
-        pio_remove_program(pioR,progR,offsetR);
-        pio_sm_unclaim(pioT,stateMachineT);
-        pio_sm_unclaim(pioR,stateMachineR);
-        stateMachineT=0xffffffff;
-        stateMachineR=0xffffffff;
-        pioActive=false;
+        stopPio();
         return;
     }
 
     if( pioActive ){
-        //shut it down first
-        initPio(gpioNumber,0);
+        stopPio();
     }
 
     offsetT = pio_add_program(pioT,&sendPio_program);
@@ -54,7 +72,7 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
 
     if( stateMachineT < 0 || stateMachineR < 0 ){
         DEBUG("NO STATE MACHINE");
-        fputs("NO STATE MACHINE\n",stdout);
+        outputString("NO STATE MACHINE\n");
         return;
     }
     
@@ -63,14 +81,21 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
 
     //set clock divider
     //PIO program takes 16 PIO cycles per bit
-    sm_config_set_clkdiv( &confT, F_CPU/(16.0f*bitRate));
-    sm_config_set_clkdiv( &confR, F_CPU/(16.0f*bitRate));
+    unsigned divisor = F_CPU/(16.0f*bitRate);
+    sm_config_set_clkdiv( &confT, divisor);
+    sm_config_set_clkdiv( &confR, divisor );
+
+    DEBUGU32("Set pio clock to",F_CPU / divisor);
 
     //associate pins with GPIO's
     sm_config_set_in_pins( &confT, gpioNumber );
     sm_config_set_set_pins( &confT, gpioNumber, 1 );
     sm_config_set_out_pins( &confT, gpioNumber, 1 );
     sm_config_set_in_pins( &confR, gpioNumber );
+
+    #warning debugging
+    sm_config_set_set_pins(&confR, 0,1 );
+
 
     //This configures the pad for input (set inputEnable=1)
     //and output (set outputDisable=0) and sets gpio mux
@@ -81,6 +106,9 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     //and we don't want to switch output away
     //from the transmit pio
 
+    #warning debugging
+    pio_gpio_init(pioR,0);
+
     //shift right on both, no autopull, 0 autopull threshold
     sm_config_set_out_shift(&confT, true, false,0);
     sm_config_set_in_shift(&confT, true, false, 0);
@@ -90,10 +118,7 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     
     //join the receive fifo. Can't join the send
     //fifo because we communicate back to the caller when
-    //we've sent data. FIXME: Could also join
-    //transmit fifo; caller could check if fifo
-    //is empty to decide if data has been sent.
-    // sm_config_set_fifo_join(&confT, PIO_FIFO_JOIN_TX);
+    //we've sent data. 
     sm_config_set_fifo_join(&confR, PIO_FIFO_JOIN_RX);
 
     //apply conf. Also clears the fifos.
@@ -105,21 +130,89 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     if(rv)
         InternalError("SM init",1);
     
-    //start the machines
     pio_sm_set_enabled(pioT,stateMachineT,true);
     pio_sm_set_enabled(pioR,stateMachineR,true);
 
-    //verify state machine has started
-    unsigned r = pio_sm_get_blocking(pioT,stateMachineT);
-    if( r != 0x05 ){
-        InternalError("State machine not started",r);
-    }
+    dmaChannel = dma_claim_unused_channel(true);
+
+    DEBUG("PIO active");
     pioActive=true;
 }
 
 
-void pioPut(uint32_t v, bool discardRecvQueue){
-    static bool breakIsActive=false;
+void restartDMA()
+{
+
+    dma_channel_abort(dmaChannel);
+
+    dma_channel_config_t dconf = dma_channel_get_default_config(dmaChannel);
+
+    //send 32 bits at a time. This is the default.
+    channel_config_set_transfer_data_size(&dconf,DMA_SIZE_32);
+
+    //always read from the same address: The state machine's recv fifo
+    channel_config_set_read_increment(&dconf, false);
+
+    //increment the destination address
+    channel_config_set_write_increment(&dconf, true);
+    //previous is the same as:
+    //channel_config_set_write_address_update_type(DMA_ADDRESS_UPDATE_INCREMENT);
+
+    //dreq: Use state machine's fifo data request flag. false=use recv fifo
+    //could have also said DREQ_PIO#_RX#
+    channel_config_set_dreq(&dconf, pio_get_dreq(pioR,stateMachineR,false));
+
+    //treat buffer as a ring buffer. true=apply to write addresses
+    // channel_config_set_ring(&dconf, true, RING_BUFFER_BITS );
+
+    //true=start now
+    dma_channel_configure( 
+        dmaChannel, 
+        &dconf, 
+        recvBuffer, 
+        &pioR->rxf[stateMachineR],
+        dma_encode_transfer_count(RECV_BUFFER_SIZE_WORDS),
+        true
+    );
+
+    recvBufferNextToTake = 0;
+}
+
+
+void pioPut12(uint32_t v){
+    restartDMA();
+    //11 = 1 start bit, 8 data bits, 1 parity bit, 2 stop bits are encoded in v
+    //NOTE: Someone will need to empty the receiver's queue since
+    //this data will appear there as well
+    DEBUGU32("PIO PUT12:",v);
+    pio_sm_put_blocking(pioT,stateMachineT,v);
+    uint32_t x = pio_sm_get_blocking(pioT,stateMachineT);    //indicates transmission is complete
+    DEBUGU32("PIO Tmit SM responded:",x);
+    return;
+}
+
+//v has 8 data bits + 9th bit is parity bit
+//special: 0xffffffff
+//This function adds the start, parity, and stop bits
+//and also reads from the receive queue
+void pioPut(uint32_t v){
+    if( v == 0xffffffff )
+        pioPut12(v);   //break
+    else{
+        v<<=1;  //start bit
+        v |= 0b110000000000;     //stop bits
+        pioPut12(v);
+        uint32_t r;
+        if(!pioGet(&r,10)){
+            InternalError("Did not get echo",0);
+        }
+        if( r != v ){
+            DEBUGU32U32("ECHO mismatch: exp/actual",v,r);
+            InternalError("Echo mismatch",0);
+        }
+    }
+}
+/*
 
     //state machine operation:
     //if we send 0xffffffff, it initiates a break condition.
@@ -157,41 +250,73 @@ void pioPut(uint32_t v, bool discardRecvQueue){
             }
 
             if( discardRecvQueue ){
-                //discard value from receiver's queue
+                //discard value from receiver's queue; it will be an echo
+                //of the sender's value
                 uint32_t r = pio_sm_get_blocking(pioR,stateMachineR);
-                // DEBUGU32("Recv echo back",r);
-                //mask off stop bits
-                if( (r & 0x1ff) != v ){
-                    // DEBUGU32U32U32("Wrong receive:",v,r,r&0x1ff);
-                    while(pio_sm_get_rx_fifo_level(pioR,stateMachineR)){
-                        DEBUGU32("bogus recv fifo:",pio_sm_get_blocking(pioR,stateMachineR));
-                    }
+                uint8_t stops = r >> 9;
+
+                //check data+parity and stops
+                if( (r & 0x1ff) != v || stops != 3){
+                    DEBUGU32U32U32("Wrong receive:",r & 0xff, (r>>8)&1, stops );
                     InternalError("Wrong receive",r);
+                } else {
+                    DEBUGU32("Correct echo of stops, parity, value=",r);
                 }
             }
         }
     }
 }
+    */
 
-BOOL pioGet(uint32_t* value, unsigned timeoutMS){
+bool pioGet(uint32_t* value, unsigned timeoutMS){
     absolute_time_t deadline = make_timeout_time_ms(timeoutMS);
-    while( pio_sm_is_rx_fifo_empty(pioR,stateMachineR) ){
+    unsigned tcount=0;
+
+    while(true){
+        tcount =  RECV_BUFFER_SIZE_WORDS - dma_channel_hw_addr(dmaChannel)->transfer_count;
+        if( recvBufferNextToTake < tcount ){
+            break;
+        }
         if( time_reached(deadline) ){
-            return FALSE;
+            return false;
         }
     }
-    *value = pio_sm_get_blocking(pioR,stateMachineR);
-    return TRUE;
+    *value = recvBuffer[recvBufferNextToTake++];
+    DEBUGU32("PIO GET v+p+stops:",*value);
+    DEBUGU32U32("TCOUNT , index", tcount, recvBufferNextToTake-1);
+    DEBUGU8("Did overflow? ",pioR->fdebug);
+
+    return true;
+
+    // while( pio_sm_is_rx_fifo_empty(pioR,stateMachineR) ){
+    //     if( time_reached(deadline) ){
+    //         return false;
+    //     }
+    // }
+    // *value = pio_sm_get_blocking(pioR,stateMachineR);
+    
+    // DEBUGU8("PIO GET:",*value);
+    // DEBUGU8("PIO GET: FDEBUG:",pioR->fdebug);
+
+    // return true;
 }
 
 bool pioEmptyReceiveQueue(){
-    absolute_time_t deadline = make_timeout_time_ms(200);
+    
+    dma_channel_abort(dmaChannel);
+    recvBufferNextToTake=0;
+
+    absolute_time_t deadline = make_timeout_time_ms(1000);
     do{
         if( time_reached(deadline) ){
             return false;
         }
         DEBUG("CLEARING recv fifo");
-        pio_sm_clear_fifos(pioR,stateMachineR);
+        while(pio_sm_get_rx_fifo_level(pioR,stateMachineR)){
+            uint32_t v = pio_sm_get_blocking(pioR,stateMachineR);
+            DEBUGU32("CLEAR FIFO: GOT",v);
+        }
+        //ensure any in-progress communication completes
         delay_ms(50);
     } while( pio_sm_get_rx_fifo_level(pioR,stateMachineR) > 0 );
     return true;

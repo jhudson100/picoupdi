@@ -5,7 +5,7 @@
 
 #define BOARD_TUD_RHPORT        0
 // #define CFG_TUSB_OS             OPT_OS_NONE
-#define CFG_TUSB_DEBUG          0
+// #define CFG_TUSB_DEBUG          0
 #define CFG_TUD_ENABLED         1
 #define CFG_TUD_MAX_SPEED       TUSB_SPEED_FULL
 //not using DMA so we can define these as empty

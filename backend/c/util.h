@@ -3,14 +3,10 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "pico/stdlib.h"
-
-typedef uint8_t BOOL;
-#define TRUE 1
-#define FALSE 0
+#include "usb.h"
 
 void sleep(uint8_t msec);
 void resetAVR();
-void setUPDILED(BOOL on);
 
 static
 inline unsigned min(unsigned a, unsigned b){
@@ -34,74 +30,79 @@ static inline void delay_ms(unsigned ms){
 #if 1
 static const char* hx = "0123456789abcdef";
 static void OUTU8(uint8_t v){
-    fputs(" 0x",stdout);
-    fputc(hx[v>>4],stdout);
-    fputc(hx[v&0xf],stdout);
+    outputString(" 0x");
+    outputChar(hx[v>>4]);
+    outputChar(hx[v&0xf]);
+    if( v >= ' ' && v <= 126 ){
+        outputString(" (");
+        outputChar(v);
+        outputString(")");
+    }
 }
 static void OUTU16(uint16_t v1){
-    fputs(" 0x",stdout);
-    fputc(hx[(v1>>12)&0xf],stdout);
-    fputc(hx[(v1>>8)&0xf],stdout);
-    fputc(hx[(v1>>4)&0xf],stdout);
-    fputc(hx[v1&0xf],stdout);
+    outputString(" 0x");
+    outputChar(hx[(v1>>12)&0xf]);
+    outputChar(hx[(v1>>8)&0xf]);
+    outputChar(hx[(v1>>4)&0xf]);
+    outputChar(hx[v1&0xf]);
 }
 static void OUTU32(uint32_t v1){
-    fputs(" 0x",stdout);
-    fputc(hx[(v1>>28)&0xf],stdout);
-    fputc(hx[(v1>>24)&0xf],stdout);
-    fputc(hx[(v1>>20)&0xf],stdout);
-    fputc(hx[(v1>>16)&0xf],stdout);
-    fputc(hx[(v1>>12)&0xf],stdout);
-    fputc(hx[(v1>>8)&0xf],stdout);
-    fputc(hx[(v1>>4)&0xf],stdout);
-    fputc(hx[v1&0xf],stdout);
+    outputString(" 0x");
+    outputChar(hx[(v1>>28)&0xf]);
+    outputChar(hx[(v1>>24)&0xf]);
+    outputChar(hx[(v1>>20)&0xf]);
+    outputChar(hx[(v1>>16)&0xf]);
+    outputChar(hx[(v1>>12)&0xf]);
+    outputChar(hx[(v1>>8)&0xf]);
+    outputChar(hx[(v1>>4)&0xf]);
+    outputChar(hx[v1&0xf]);
 }
 static inline void DEBUG(const char* s){
-    fputs("DBG>",stdout);
-    fputs(s,stdout);
-    fputc('\n',stdout);
+    outputString("DBG>");
+    outputString(s);
+    outputChar('\n');
 }
 static inline void DEBUGU8(const char* s, uint8_t v){
-    fputs("DBG>",stdout);
-    fputs(s,stdout);
+    outputString("DBG>");
+    outputString(s);
     OUTU8(v);
-    fputc('\n',stdout);
+    outputChar('\n');
 }
 static inline void DEBUGU8U8(const char* s, uint8_t v, uint8_t v2){
-    fputs("DBG>",stdout);
-    fputs(s,stdout);
+    outputString("DBG>");
+    outputString(s);
     OUTU8(v);
-    fputc(' ',stdout);
+    outputChar(' ');
     OUTU8(v2);
-    fputc('\n',stdout);
+    outputChar('\n');
 }
 static inline void DEBUGU16(const char* s, uint16_t v1){
-    fputs("DBG>",stdout);
-    fputs(s,stdout);
+    outputString("DBG>");
+    outputString(s);
     OUTU16(v1);
-    fputc('\n',stdout);
+    outputChar('\n');
 }
 static inline void DEBUGU32(const char* s, uint32_t v1){
-    fputs("DBG>",stdout);
-    fputs(s,stdout);
+    outputString("DBG>");
+    outputString(s);
     OUTU32(v1);
-    fputc('\n',stdout);
+    outputChar('\n');
 }
 static inline void DEBUGU32U32(const char* s, uint32_t v1,uint32_t v2){
-    fputs("DBG>",stdout);
-    fputs(s,stdout);
+    outputString("DBG>");
+    outputString(s);
     OUTU32(v1);
-    fputc(' ',stdout);
+    outputChar(' ');
     OUTU32(v2);
-    fputc('\n',stdout);
+    outputChar('\n');
 }
 static inline void DEBUGU32U32U32(const char* s, uint32_t v1,uint32_t v2, uint32_t v3){
-    fputs("DBG>",stdout);
-    fputs(s,stdout);
+    outputString("DBG>");
+    outputString(s);
     OUTU32(v1);
-    fputc(' ',stdout);
+    outputChar(' ');
     OUTU32(v2);
-    fputc('\n',stdout);
+    outputChar('\n');
 }
 #else
 #define DEBUG(x)

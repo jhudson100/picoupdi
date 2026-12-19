@@ -34,7 +34,7 @@ import struct
 import io
 from typing import Any,Callable
 from typing import NamedTuple
-from Exceptions import ProtocolError,Timeout
+from Exceptions import ProtocolError, UPDITimeoutError
 import UpdiLink
 import profiling
 
@@ -403,10 +403,29 @@ def process_command(port:SerialPort, cmdlist: list[str]) -> None:
     elif cmd == "getsib":
         sib = port.avrLink.SIB()
         familyID,nvmVersion0,nvmVersion1,nvmVersion2,ocdVersion0,ocdVersion1,ocdVersion2,dbgOscFreq = struct.unpack_from("7s1x3B3B1x1B", bytes(sib) )
+
+        #usually "AVR    ", "tinyAVR", "megaAVR", etc
         print("Family:",familyID)
-        print("nvmVersion:",hex(nvmVersion0),hex(nvmVersion1),hex(nvmVersion2))
-        print("ocdVersion:",hex(ocdVersion0),hex(ocdVersion1),hex(ocdVersion2))
-        print("dbgOscFreq:",dbgOscFreq)
+
+        #usually P:x where x is 0, 1, 2
+        tmp=""
+        for x in [nvmVersion0,nvmVersion1,nvmVersion2]:
+            if x >= 32 and x <= 126:
+                tmp += chr(x)
+            else:
+                tmp += f"\\x{x:02x}"
+        print(f"nvmVersion: {tmp}")
+
+
+        #usually D:x where x is a number
+        tmp=""
+        for x in [ocdVersion0,ocdVersion1,ocdVersion2]:
+            if x >= 32 and x <= 126:
+                tmp += chr(x)
+            else:
+                tmp += f"\\x{x:02x}"
+        print(f"ocdVersion: {tmp}")
+        print(f"dbgOscFreq: {dbgOscFreq} = 0b{dbgOscFreq:08b}")
     elif cmd == "reset":
         port.avrLink.requestReset()
     elif cmd == "erase":
@@ -604,24 +623,30 @@ def main() -> None:
         chip = None
 
     if not args.timeout:
-        timeout = 0.5
+        serialTimeout = 0.5
     else:
-        timeout = float(args.timeout)
-        if timeout < 0.001 or timeout > 65000:
-            error("Bad timeout")
-            sys.exit(1)
+        serialTimeout = float(args.timeout)
 
-    #conservative speed; can increase with command line options
-    updiSpeed = 38400
+    if not args.upditimeout:
+        updiTimeout = 0.25
+    else:
+        updiTimeout = float(args.upditimeout)
+
     if args.updispeed:
         updiSpeed = int(args.updispeed)
+    else:
+        updiSpeed = 38400
 
-    gpio = 0
     if args.gpio:
         gpio = int(args.gpio)
+    else:
+        gpio = 0
 
-    port = SerialPort(chip=chip, serialTimeout=timeout, gpio=gpio, updiSpeed=updiSpeed,
-        updiTimeout=args.updiTimeout if args.upditimeout else 0.1, ignoreSignature=True if args.ignoresig else False)
+
+    port = SerialPort(chip=chip, serialTimeout=serialTimeout, gpio=gpio, updiSpeed=updiSpeed,
+        updiTimeout=updiTimeout,
+        ignoreSignature=True if args.ignoresig else False
+    )
 
     if args.no_enable_programming:
         port.avrLink.enableProgrammingOnConnect = False
@@ -657,7 +682,7 @@ def main() -> None:
                 try:
                     port.avrLink.requestReset()
                     port.avrLink.disconnect()
-                except Timeout:
+                except UPDITimeoutError:
                     print("Warning: Could not disconnect on exit")
 
 

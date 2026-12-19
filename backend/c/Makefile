@@ -7,7 +7,7 @@ SDK=/usr/local/pico-sdk
 DEBUG_ADAPTER_SERIAL=-c "adapter serial $(RP_DEBUG_PROBE_SERIAL)"
 
 #uncomment to build in debug mode
-DEBUG=-DCMAKE_BUILD_TYPE=Debug
+#DEBUG=-DCMAKE_BUILD_TYPE=Debug
 
 all:
 	cd build && env PICO_SDK_PATH=$(SDK) make

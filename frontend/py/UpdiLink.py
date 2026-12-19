@@ -9,7 +9,7 @@ import struct
 import io
 from typing import Any,Callable
 from typing import NamedTuple
-from Exceptions import Timeout,ProtocolError,CommandException
+from Exceptions import ProtocolError,raiseException
 import typing
 if typing.TYPE_CHECKING:
     from SerialPort import SerialPort
@@ -72,7 +72,7 @@ class UpdiLink:
         self.enableProgrammingOnConnect=True
         self.inConnect=False
         self.chip = chip
-        self.updiTimeout=int(round(1000000*updiTimeout))
+        self.updiTimeout=int(round(1000*updiTimeout))
         self.gpio=gpio
         self.updiSpeed=updiSpeed
         self.ignoreSignature = ignoreSignature
@@ -135,20 +135,22 @@ class UpdiLink:
                     sys.exit(1)
 
             #reduce guard bit time to 2 cycles
-            v = self.LDCS(0x02)
-            v &= ~0b111
-            v |= 6
-            self.STCS(addr=0x02, value=v)
+            print("WARNING")
+            # ~ v = self.LDCS(0x02)
+            # ~ v &= ~0b111
+            # ~ v |= 6
+            # ~ self.STCS(addr=0x02, value=v)
 
             #set updi clock to 16MHz
             #8MHz is supported at all voltage/temperature ranges
             #16MHz is supported at 0-50 degrees C at lower voltages
             #   or at full temperature range at 4.5V
             #32MHz is only supported at 4.5V
-            v = self.LDCS(0x09)
-            v &= ~0x03
-            v |= 1      #1=16MHz; 2=8MHz; 3=4MHz
-            self.STCS(addr=0x09, value=v)
+            print("WARNING")
+            #v = self.LDCS(0x09)
+            #v &= ~0x03
+            #v |= 1      #1=16MHz; 2=8MHz; 3=4MHz
+            #self.STCS(addr=0x09, value=v)
 
             for c in self.connectCallbacks:
                 c(self)
@@ -280,7 +282,7 @@ class UpdiLink:
                 print("RESP: ->"+resp+"<-")
                 raise
             if not R["ok"]:
-                raise CommandException("Error",json=str(R))
+                raiseException(R)
             return R #type:ignore
         finally:
             profiling.count("_sendCommand", time.time_ns()-st)

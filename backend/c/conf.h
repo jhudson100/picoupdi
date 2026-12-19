@@ -7,7 +7,8 @@
 
 //GPIO for programming pin
 //0=top left
-#define GPIO_NUMBER 0
+//15=bottom left
+#define GPIO_NUMBER 15
 
 //UART for serial monitor
 //16=bottom right
@@ -30,6 +31,5 @@
 //100us seems to be reliable
 #define DEFAULT_BACK_TO_BACK_DELAY 100
 
-//PWM GPIO. 15=bottom left corner. Section 4.5.2 gives
-//channel 
-#define PWM_GPIO 15
+//PWM GPIO. 0=top left corner. 
+#define PWM_GPIO 0

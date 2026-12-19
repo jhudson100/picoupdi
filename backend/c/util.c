@@ -11,6 +11,4 @@ void sleep(uint8_t msec)
     busy_wait_ms(msec);
 }
 
-void setUPDILED(BOOL state){
-    status_led_set_state(state);
-}
+

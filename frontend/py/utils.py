@@ -1,6 +1,6 @@
 from typing import Callable
 import time
-from Exceptions import Timeout
+from Exceptions import PredicateTimeout
 
 TIMEOUT=10.0
 def waitUntilTrue(predicate: Callable[[],bool], maxTime:float|int|None=None) -> bool:
@@ -15,11 +15,7 @@ def waitUntilTrue(predicate: Callable[[],bool], maxTime:float|int|None=None) -> 
             return True
         if time.time() >= deadline:
             if maxTime == None:
-                raise Timeout("Timed out waiting for condition")
+                raise PredicateTimeout("Timed out waiting for condition")
             else:
                 return False
         counter+=1
-
-
- 
-

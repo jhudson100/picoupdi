@@ -144,7 +144,6 @@ void recvFromUSBToRingBuffer(bool lock, unsigned interface, RingBuffer* rbuff){
     }
     if(lock)
         usbUnlock();
-    #warning need to call data available callback? But we don't know if it calls functions that can't be called in interrupt handler
 }
 
 //task that is called every millisecond to handle usb events
@@ -220,7 +219,7 @@ void tud_umount_cb(void){
 void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts){
     switch(interface){
         case STDIO_INTERFACE:
-            printf("PICO_UPDI_BACKEND\r\n");
+            outputString("PICO_UPDI_BACKEND\r\n");
             return;
         case SERIAL_MONITOR_INTERFACE:
             const char* c = "SERIAL_MONITOR\r\n";
@@ -407,19 +406,19 @@ void initUSB(){
     };
     async_context_add_at_time_worker_in_ms(&(asyncContext.core),&periodicWorker,1);
 
-    // set up our stdio replacement
-    static stdio_driver_t myStdio = {
-        .out_chars = stdio_outchars,
-        .out_flush = stdio_outflush,
-        .in_chars = stdio_inchars,
-        //.set_chars_available_callback=stdio_set_avail_callback,
-        .crlf_enabled=false
-    };
+    // // set up our stdio replacement
+    // static stdio_driver_t myStdio = {
+    //     .out_chars = stdio_outchars,
+    //     .out_flush = stdio_outflush,
+    //     .in_chars = stdio_inchars,
+    //     //.set_chars_available_callback=stdio_set_avail_callback,
+    //     .crlf_enabled=false
+    // };
 
-    // true=is enabled
-    stdio_set_driver_enabled(&myStdio,true);
-    // use only our driver
-    stdio_filter_driver(&myStdio);
+    // // true=is enabled
+    // stdio_set_driver_enabled(&myStdio,true);
+    // // use only our driver
+    // stdio_filter_driver(&myStdio);
 
     //set up UART forwarding
     //must set gpio function first to avoid losing data
@@ -453,54 +452,26 @@ void setSerialBaudRate(unsigned rate){
 }
 
 
-#if 0
-void mygetc(void* p){
-    ringBufferTakeBlockIfEmpty(&asyncContext,&fromHostToStdio);
-}
-
-void myputc(int c, void* p){
+void outputChar(char c){
     ringBufferPutBlockIfFull(&asyncContext, &fromStdioToHost, c);
 }
 
-void myputs(const char* s, void* p){
+void outputString(const char* s){
     while(*s){
-        ringBufferPutBlockIfFull(&asyncContext, &fromStdioToHost, *s++);
+        outputChar(*s++);
     }
 }
 
-void myfgets(char* s, int size, void* p){
-    while(size>1){
-        char c = ringBufferTakeBlockIfEmpty(&asyncContext,&fromHostToStdio);
-        *s++ = c;
-        if( c == '\n' )
-            break;
-        size--;
-    }
-    *s=0;
+char readChar(){
+    return ringBufferTakeBlockIfEmpty(&asyncContext, &fromHostToStdio);
 }
 
-int myfread(void* p, int size, int nmemb, void* x){
+
+void readData(void* p, unsigned count){
     char* c = (char*) p;
-    int n = size*nmemb; //FIXME: Should we worry about overflow?
-    while(n>0){
+    while(count>0){
         *c++ = ringBufferTakeBlockIfEmpty(&asyncContext,&fromHostToStdio);
-        n--;
+        count--;
     }
-    return nmemb;
 }
-
-int myfwrite(void* p, int size, int nmemb, void* x){
-    char* c = (char*) p;
-    int n = size*nmemb; //FIXME: Should we worry about overflow?
-    while(n>0){
-        ringBufferPutBlockIfFull(&asyncContext,&fromStdioToHost,*c);
-        c++;
-        n--;
-    }
-    return nmemb;
-}
-
-int myfflush(void* p){
-    //nothing to do
-}
-#endif
+  

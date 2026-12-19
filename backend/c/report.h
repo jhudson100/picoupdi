@@ -13,13 +13,15 @@ enum ErrorType {
 struct ParityError{
     uint8_t value;
     uint8_t parity;
-    uint8_t stops;
+    uint8_t firstStop;
+    uint8_t secondStop;
 };
 
 struct FrameError{
     uint8_t value;
     uint8_t parity;
-    uint8_t stops;
+    uint8_t firstStop;
+    uint8_t secondStop;
 };
 
 struct VerificationError{
@@ -57,8 +59,8 @@ typedef struct ErrorInfo_{
     ErrorInfoData info;
 } ErrorInfo;
 
-void initParityError(ErrorInfo* errorInfo,const char* msg, uint8_t value, uint8_t parity, uint8_t stops);
-void initFrameError(ErrorInfo* errorInfo, const char* msg, uint8_t value, uint8_t parity, uint8_t stops);
+void initParityError(ErrorInfo* errorInfo,const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
+void initFrameError(ErrorInfo* errorInfo, const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
 void initTimeoutError(ErrorInfo* errorInfo,const char* msg, uint8_t value);
 void initProtocolError(ErrorInfo* errorInfo, const char* msg, uint8_t value);
 
@@ -76,8 +78,8 @@ void success2(const char* key1, uint32_t value1, const char* key2, uint32_t valu
 
 //these set the error data for the specified error and
 //transfer to the error handler via longjmp
-void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t stops);
-void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t stops);
+void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
+void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
 void ProtocolError(const char* msg, uint8_t value);
 void TimeoutError(const char* msg, uint8_t value);
 void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t expected);
@@ -86,31 +88,31 @@ void InternalError(const char* msg, uint8_t value);
 void resetError();
 
 //begin json output; add the "ok" key/value pair
-void outputStart(BOOL ok);
+void responseStart(bool ok);
 
 //end the json output
-void outputEnd();
+void responseEnd();
 
 //output a string with the given key. Note: No escaping
 //is done for characters in the string.
-void outputString(const char* key, const char* value);
+void responseString(const char* key, const char* value);
 
 
 //these are useful for outputting a long hex string
-void outputStringStart(const char* key);
-void outputByteInHexString(uint8_t b);
-void outputStringEnd();
+void responseStringStart(const char* key);
+void responseByteInHexString(uint8_t b);
+void responseStringEnd();
 
 //output an integer value
-void outputInt(const char* key, uint32_t value);
+void responseInt(const char* key, uint32_t value);
 
 //begin outputting a list of numbers
-void outputListStart(const char* key);
+void responseListStart(const char* key);
 
 //output another item in the list of numbers; outputListStart must
 //have been called already.
-void outputListItem(uint32_t value);
-void outputListByteHex(uint8_t value);
+void responseListItem(uint32_t value);
+void responseListByteHex(uint8_t value);
 
 //end the list of numbers
-void outputListEnd();
+void responseListEnd();

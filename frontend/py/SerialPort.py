@@ -13,7 +13,7 @@ import typing
 # ~ if typing.TYPE_CHECKING:
     # ~ from ATmega4808 import ATmega4808
 from UpdiLink import UpdiLink
-from Exceptions import ProtocolError,Timeout
+from Exceptions import ProtocolError,SerialTimeout
 from chips import Chip
 
 
@@ -84,7 +84,7 @@ class SerialPort:
                 print("SERIALREAD:",r)
 
             if len(r) == 0:
-                raise Timeout("Timeout when reading from serial port")
+                raise SerialTimeout("Timeout when reading from serial port")
             lst.append(r)
         return b"".join(lst)
 

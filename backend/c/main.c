@@ -1,3 +1,9 @@
+#error TODO
+->Set up gpio0/1 for uart0 for debugging
+->Send stdio to uart0
+->Reconfigure debug gpio for pio to be gpio 2 or similar instead of 0
+
+
 //The backend to handle low-level communication
 
 #include <stdio.h>
@@ -19,7 +25,6 @@
 #include "usb.h"
 #include "tusb_config.h"
 
-#include "mystdio.h"
 
 jmp_buf errorJumpBuffer;
 
@@ -57,30 +62,25 @@ char* nextToken(char* toScan){
     }
     return ret;
 }
-
-#warning
-int stdio_inchars(char* b, int len);
-
+ 
 //read line into p and terminate with null (newline
 //is not stored). maxLength = total length of buffer,
 //including null byte. If newline is not encountered
 //before buffer is exhausted, return false.
-BOOL readLine(char* p, unsigned maxLength){
+bool readLine(char* p, unsigned maxLength){
     while(1){
         if( maxLength == 0 )
-            return FALSE;
+            return false;
 
         #warning
         status_led_set_state(1);
-        char c;
-        stdio_inchars(&c,1);
-        // char c = fgetc(stdin);
+        char c = readChar();
         status_led_set_state(0);
 
 
         if( c == '\r' || c == '\n' ){
             *p='\0';
-            return TRUE;
+            return true;
         } else {
             *p = c;
             p++;
@@ -90,16 +90,16 @@ BOOL readLine(char* p, unsigned maxLength){
 }
 
 void sendBlockOfDataBack( const uint8_t* block, uint16_t size ){
-    outputStart(TRUE);
-    outputStringStart("data");
+    responseStart(true);
+    responseStringStart("data");
     const uint8_t* B = block;
     while(size){
-        outputByteInHexString(*B);
+        responseByteInHexString(*B);
         B++;
         size--;
     }
-    outputStringEnd();
-    outputEnd();
+    responseStringEnd();
+    responseEnd();
 }
 
 //Read size bytes (binary data) from stdin
@@ -110,11 +110,7 @@ void do_st_repeat(uint16_t size){
     uint8_t* B = scratchSpace;
     uint16_t ctr=size;
     while(ctr>0){
-        #warning
-        uint8_t rv = fread(B,1,1,stdin);
-        if( 1 != rv ){
-            ProtocolError("fread",rv);
-        }
+        readData(B,1);
         B++;
         ctr--;
     }
@@ -139,7 +135,7 @@ void CMD_ST_RV(){
         ProtocolError("No flags",0);
     uint8_t flags = atol(p);
 
-    BOOL verifyAfterWrite = (flags&1);
+    bool verifyAfterWrite = (flags&1);
 
     //100ms delay works here
     //20ms delay works here
@@ -161,11 +157,7 @@ void CMD_ST_RV(){
     uint8_t* B = scratchSpace;
     uint16_t ctr=size;
     while(ctr>0){
-        #warning
-        uint8_t rv = fread(B,1,1,stdin);
-        if( 1 != rv ){
-            ProtocolError("fread",rv);
-        }
+        readData(B,1);
         B++;
         ctr--;
     }
@@ -269,7 +261,7 @@ void CMD_VERSION(){
 
 void CMD_CONNECT_UPDI(){
     DEBUG("CONNECTUPDI");
-    //CONNECT_UPDI gpio bitrate updiTimeoutUs
+    //CONNECT_UPDI gpio bitrate updiTimeoutMs
     char* p = nextToken(0);
     if(!p)
         ProtocolError("No gpio",0);
@@ -281,9 +273,9 @@ void CMD_CONNECT_UPDI(){
     p = nextToken(0);
     if(!p)
         ProtocolError("No timeout",0);
-    unsigned updiTimeoutMicrosec = atol(p);
+    unsigned updiTimeout = atol(p);
     DEBUG("ENABLEUPDI");
-    if( enableUpdi(gpio,bitRate,updiTimeoutMicrosec) )
+    if( enableUpdi(gpio,bitRate,updiTimeout) )
         success1("already_connected",0);
     else
         InternalError("Could not enable updi",0);
@@ -611,13 +603,10 @@ int main(){
     //takes about 1.25 seconds for usb to become ready
     delay_ms(2000);
     
-    fputs("\r\nPICO UPDI BACKEND\r\n",stdout);
-    fflush(0);
 
     DEBUG("DEBUG MODE ACTIVE");
     while(1){
-        fputs("\r\n@@>",stdout);
-        fflush(0);
+        outputString("\r\n@@>");
         resetError();
         int rv = setjmp(errorJumpBuffer);
         if( rv != 0 ){

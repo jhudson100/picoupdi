@@ -19,7 +19,7 @@ add_executable(picoupdi
     usb.c
     usb_descriptors.c
 )
-
+ 
 target_link_libraries(
     picoupdi
     pico_stdlib
@@ -30,6 +30,7 @@ target_link_libraries(
     pico_unique_id
     hardware_irq
     hardware_pwm
+    hardware_dma
 )
 
 #ensure tinyusb can find our config files
