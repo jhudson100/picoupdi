@@ -19,8 +19,16 @@ const pio_program_t* progT = &sendPio_program;
 const pio_program_t* progR = &recvPio_program;
 static int gpioNumber = -1;
 static int dmaChannel = -1;
+pio_sm_config confT;
+pio_sm_config confR;
 
-#define RECV_BUFFER_BITS 10
+//Largest transaction: Suppose we send 256 bytes
+//to the AVR with ST_REPEAT. 
+//That means we will have 256 echo-backs
+//from the send's = 1024 bytes
+//We also get 256 ack's from the AVR (0x40) = 1024 bytes.
+//Need to add some margin for transaction setup.
+#define RECV_BUFFER_BITS 12
 #define RECV_BUFFER_SIZE_BYTES (1<<RECV_BUFFER_BITS)
 #define RECV_BUFFER_SIZE_WORDS (RECV_BUFFER_SIZE_BYTES/4)
 static uint32_t recvBuffer[RECV_BUFFER_SIZE_WORDS];
@@ -76,8 +84,8 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
         return;
     }
     
-    pio_sm_config confT = sendPio_program_get_default_config(offsetT);
-    pio_sm_config confR = recvPio_program_get_default_config(offsetR);
+    confT = sendPio_program_get_default_config(offsetT);
+    confR = recvPio_program_get_default_config(offsetR);
 
     //set clock divider
     //PIO program takes 16 PIO cycles per bit
@@ -94,7 +102,7 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     sm_config_set_in_pins( &confR, gpioNumber );
 
     #warning debugging
-    sm_config_set_set_pins(&confR, 0,1 );
+    sm_config_set_set_pins(&confR, DEBUG_GPIO_NUMBER ,1 );
 
 
     //This configures the pad for input (set inputEnable=1)
@@ -107,7 +115,7 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     //from the transmit pio
 
     #warning debugging
-    pio_gpio_init(pioR,0);
+    pio_gpio_init(pioR,DEBUG_GPIO_NUMBER);
 
     //shift right on both, no autopull, 0 autopull threshold
     sm_config_set_out_shift(&confT, true, false,0);
@@ -134,7 +142,9 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     pio_sm_set_enabled(pioR,stateMachineR,true);
 
     dmaChannel = dma_claim_unused_channel(true);
-
+    DEBUGU32("GOT DMA",dmaChannel);
+    pioNewTransaction();
+    
     DEBUG("PIO active");
     pioActive=true;
 }
@@ -142,8 +152,10 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
 
 void restartDMA()
 {
+    DEBUG("restartDMA");
 
     dma_channel_abort(dmaChannel);
+    recvBufferNextToTake = 0;
 
     dma_channel_config_t dconf = dma_channel_get_default_config(dmaChannel);
 
@@ -175,19 +187,18 @@ void restartDMA()
         true
     );
 
-    recvBufferNextToTake = 0;
+    DEBUGU32("DMA started; transfcount",dma_channel_hw_addr(dmaChannel)->transfer_count);
 }
 
-
 void pioPut12(uint32_t v){
-    restartDMA();
     //11 = 1 start bit, 8 data bits, 1 parity bit, 2 stop bits are encoded in v
     //NOTE: Someone will need to empty the receiver's queue since
     //this data will appear there as well
     DEBUGU32("PIO PUT12:",v);
     pio_sm_put_blocking(pioT,stateMachineT,v);
     uint32_t x = pio_sm_get_blocking(pioT,stateMachineT);    //indicates transmission is complete
-    DEBUGU32("PIO Tmit SM responded:",x);
+    if( x != v )
+        DEBUGU32("PIO Tmit SM responded:",x);
     return;
 }
 
@@ -203,12 +214,14 @@ void pioPut(uint32_t v){
         v |= 0b110000000000;     //stop bits
         pioPut12(v);
         uint32_t r;
-        if(!pioGet(&r,10)){
+        if(!pioGet(&r,100)){
             InternalError("Did not get echo",0);
+        } else {
+            // DEBUGU32("Got echo",r);
         }
         if( r != v ){
             DEBUGU32U32("ECHO mismatch: exp/actual",v,r);
-            InternalError("Echo mismatch",0);
+            InternalError("Echo mismatch",r);
         }
     }
 }
@@ -282,9 +295,12 @@ bool pioGet(uint32_t* value, unsigned timeoutMS){
         }
     }
     *value = recvBuffer[recvBufferNextToTake++];
-    DEBUGU32("PIO GET v+p+stops:",*value);
-    DEBUGU32U32("TCOUNT , index", tcount, recvBufferNextToTake-1);
-    DEBUGU8("Did overflow? ",pioR->fdebug);
+    dbgprintf("PIO get: v+p+stops=0x%x, tcount=%d, index=%d, transfcount=%d\n",
+        *value, tcount, recvBufferNextToTake-1, dma_channel_hw_addr(dmaChannel)->transfer_count );
+
+    // DEBUGU32("PIO GET v+p+stops:",*value);
+    // DEBUGU32U32("TCOUNT , index", tcount, recvBufferNextToTake-1);
+    // DEBUGU8("Did overflow? ",pioR->fdebug);
 
     return true;
 
@@ -301,27 +317,35 @@ bool pioGet(uint32_t* value, unsigned timeoutMS){
     // return true;
 }
 
-bool pioEmptyReceiveQueue(){
+//empties the receive fifo
+//and starts a new DMA transaction
+bool pioNewTransaction(){
     
     dma_channel_abort(dmaChannel);
     recvBufferNextToTake=0;
 
-    absolute_time_t deadline = make_timeout_time_ms(1000);
-    do{
-        if( time_reached(deadline) ){
-            return false;
-        }
-        DEBUG("CLEARING recv fifo");
-        while(pio_sm_get_rx_fifo_level(pioR,stateMachineR)){
-            uint32_t v = pio_sm_get_blocking(pioR,stateMachineR);
-            DEBUGU32("CLEAR FIFO: GOT",v);
-        }
-        //ensure any in-progress communication completes
-        delay_ms(50);
-    } while( pio_sm_get_rx_fifo_level(pioR,stateMachineR) > 0 );
+    pio_sm_set_enabled(pioR,stateMachineR,false);
+    pio_sm_init(pioR, stateMachineR, offsetR, &confR );
+    pio_sm_set_enabled(pioR,stateMachineR,true);
+    
+    restartDMA();
     return true;
-}
 
-bool pioInitialized(){
-    return pioActive;
+
+    // absolute_time_t deadline = make_timeout_time_ms(1000);
+    // do{
+    //     if( time_reached(deadline) ){
+    //         return false;
+    //     }
+    //     DEBUG("CLEARING recv fifo");
+    //     while(pio_sm_get_rx_fifo_level(pioR,stateMachineR)){
+    //         uint32_t v = pio_sm_get_blocking(pioR,stateMachineR);
+    //         DEBUGU32("CLEAR FIFO: GOT",v);
+    //     }
+    //     //ensure any in-progress communication completes
+    //     #warning should reduce this
+    //     delay_ms(1);
+    // } while( pio_sm_get_rx_fifo_level(pioR,stateMachineR) > 0 );
+
 }
+ 

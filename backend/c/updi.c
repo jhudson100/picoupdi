@@ -2,7 +2,6 @@
 #include "updi.h"
 #include "util.h"
 #include "report.h"
-#include "delays.h"
 #include "pico/stdlib.h"
 #include "pio.h"
 #include "report.h"
@@ -19,14 +18,14 @@ void sendBreak(){
     //pull line low for 25 msec and do it twice.
 
     pioPut12(0xffffffff); //initiate break condition
-    delay_ms(25);
+    delay_ms(25);   //hold line in break for 25ms
     pioPut12(0);  //value is irrelevant
-    delay_ms(1);
+    delay_ms(1);    //wait 1ms for break to clear
     pioPut12(0xffffffff);
-    delay_ms(25);
+    delay_ms(25);   //hold line in break for 25ms
     pioPut12(0);  //value is irrelevant
-    delay_ms(100);
-    pioEmptyReceiveQueue();
+    delay_ms(25);  //wait until break has cleared
+    pioNewTransaction();    //clear receive buffers
     return;
 }
 
@@ -40,9 +39,7 @@ void sendByte(uint8_t b){
     //pio will handle start and stop bits
     DEBUGU8("sendByte",b);
 
-    //without this, the avr eventually starts ignoring 
-    //communication
-    delay_us(backToBackDelay);
+    sleep_us(backToBackDelay);
 
     uint32_t s = b;
     uint32_t par = parities[b&0xf] ^ parities[(b>>4)&0xf];
@@ -54,7 +51,7 @@ static inline
 void sendSync(){
     //Send a sync byte
     DEBUG("sync");
-    pioEmptyReceiveQueue();
+    pioNewTransaction();
     sendByte(0x55);
 }
 
@@ -72,7 +69,7 @@ void setReceiveTimeout(uint16_t msec){
 static inline
 uint8_t recvByte(){
 
-    DEBUG("recvByte()");
+    // DEBUG("recvByte()");
 
     uint32_t sdata;
 
@@ -225,12 +222,12 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
 
 
     #warning debugging also remove debugging code from pio program
-    gpio_set_function(0,GPIO_FUNC_PIO1);
-    gpio_set_pulls(0,false,false); 
-    gpio_set_input_enabled(0,true);
+    gpio_set_function(DEBUG_GPIO_NUMBER,GPIO_FUNC_PIO1);
+    gpio_set_pulls(DEBUG_GPIO_NUMBER,false,false); 
+    gpio_set_input_enabled(DEBUG_GPIO_NUMBER,true);
     #warning check these
-    gpio_set_slew_rate(0,GPIO_SLEW_RATE_FAST);
-    gpio_set_drive_strength(0,GPIO_DRIVE_STRENGTH_12MA);
+    gpio_set_slew_rate(DEBUG_GPIO_NUMBER,GPIO_SLEW_RATE_FAST);
+    gpio_set_drive_strength(DEBUG_GPIO_NUMBER,GPIO_DRIVE_STRENGTH_12MA);
 
 
     DEBUG("INITPIO");
@@ -240,29 +237,27 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     //must be low >200ns and <1us, but
     //AVR's don't seem to mind if it's held low longer.
     pioPut12(0xffffffff);
-    delay_us(1);
+    delay_us(1);    //hold line low to enable updi
     //release line; UPDI holds it low until it's ready
     //for communication; this is always <200us
     pioPut12(0);       //value is ignored; this is just to release the break
     
     //must send sync character within 14000us = 14ms
     //must not send before 200us
-    delay_us(500);
+    delay_us(500);  //avr requires us to wait at least 200us
 
-    pioEmptyReceiveQueue();
+    pioNewTransaction();
 
     //parity=0
     pioPut(0x055);
 
-    delay_ms(100);
-
-    if(!pioEmptyReceiveQueue()){
-        return false;
-    }
+    delay_ms(1); //probably not needed, but just make sure everything is stable
 
     DEBUG("Sending break at end of init");
     //send break in case AVR was stuck before
     sendBreak();
+
+    pioNewTransaction();
 
     return true;
  

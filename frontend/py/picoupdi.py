@@ -6,6 +6,7 @@
 
 import subprocess
 import sys
+import log
 
 try:
     import serial                       #type: ignore
@@ -46,6 +47,29 @@ import AVR16EB14
 import AVR32DD20
 
 EXPECTED_BACKEND_VERSION = 0x2658
+prevLineLength=0
+def printProgress(multilineOutputFormat: bool, now: int, goal: int, extraText:str="") -> None:
+    global prevLineLength
+    pct = round(100*now/goal)
+    if multilineOutputFormat:
+        print(pct,"% (",now,"of",goal,"bytes )",extraText)
+    else:
+        sys.stdout.write("\r")
+        ostr = "["
+        thermWidth = 20
+        numStars = int(round(now/goal * thermWidth))
+        numSpaces = thermWidth-numStars
+        ostr += ("*" * numStars)
+        ostr += (" " * numSpaces)
+        p = f"{pct}%"
+        ostr += (f"] {p:4s} ({now} of {goal} bytes) " )
+        ostr += extraText
+        le = len(ostr)
+        while len(ostr) < prevLineLength:
+            ostr += " "
+        prevLineLength = le  #length of non-space characters
+        sys.stdout.write(ostr)
+        sys.stdout.flush()
 
 def getErrorStatus(avrLink: UpdiLink.UpdiLink) -> int:
     #status B register
@@ -135,7 +159,8 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
     sizeLimit:int,
     sourceSkip:int,
     chipHasBeenErased: bool,
-    verify: bool) -> None:
+    verify: bool,
+    multilineOutputFormat: bool) -> None:
 
     assert avrLink.chip != None
 
@@ -153,6 +178,7 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
         error("Destination offset must be a multiple of page size (",chip.getFlashPageSize()," bytes)")
 
     beginFlashWrite(avrLink)
+
 
     startTime = time.time()
     with open(filename,"rb") as fp:
@@ -240,6 +266,7 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
                         avrLink.ST_REPEAT(fileData[i:i+256])
                         profiling.count("sendFile:ST_REPEAT+ST",time.time_ns()-st)
                     elif USE_REMOTE_VERIFY:
+                        assert 0
                         avrLink.ST_RV(addrToWrite+i,verify,fileData[i:i+256])
                     else:
                         avrLink.STS_REPEAT(addrToWrite+i,fileData[i:i+256])
@@ -268,9 +295,12 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
                     debug("Not verifying")
                     changed=""
 
+            printProgress(multilineOutputFormat, fp.tell(), fsize, changed )
 
-            pct = round(100*fp.tell()/fsize)
-            print(pct,"% (",fp.tell(),"of",fsize,"bytes )",changed)
+
+        if not multilineOutputFormat:
+            print()
+
 
     chip.finishFlashWrite(avrLink)
     endTime = time.time()
@@ -281,7 +311,7 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
           f"{round(numWritten/elapsed)} bytes per second")
 
 
-def recvFile(avrLink: UpdiLink.UpdiLink,count: int, offset:int, fp: io.BufferedWriter) -> None:
+def recvFile(avrLink: UpdiLink.UpdiLink,count: int, offset:int, fp: io.BufferedWriter, multilineOutputFormat:bool) -> None:
 
     assert avrLink.chip != None
 
@@ -297,9 +327,12 @@ def recvFile(avrLink: UpdiLink.UpdiLink,count: int, offset:int, fp: io.BufferedW
         toRead = min( [256, count-i] )
         rdata: bytes = avrLink.LD_REPEAT(count=toRead)
         fp.write(rdata)
-        pct = round(100*fp.tell()/count)
-        print(pct,"% (",fp.tell(),"of",count,"bytes )")
         i += toRead
+        printProgress(multilineOutputFormat, i, count )
+
+
+    if not multilineOutputFormat:
+        print()
 
     endTime = time.time()
     elapsed=endTime-startTime
@@ -351,7 +384,7 @@ def streamReadOneBlock(avrLink: UpdiLink.UpdiLink,count:int, offset: int) -> byt
 #optimize writing, especially for larger devices
 chipHasBeenErased=False
 
-def process_command(port:SerialPort, cmdlist: list[str]) -> None:
+def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: bool) -> None:
 
     global chipHasBeenErased
 
@@ -398,7 +431,7 @@ def process_command(port:SerialPort, cmdlist: list[str]) -> None:
             destinationOffset=destinationOffset,sizeLimit=sizeLimit,
             sourceSkip=sourceSkip,
             chipHasBeenErased=chipHasBeenErased,
-            verify=verify)
+            verify=verify, multilineOutputFormat=multilineOutputFormat)
         chipHasBeenErased = False
     elif cmd == "getsib":
         sib = port.avrLink.SIB()
@@ -460,16 +493,12 @@ def process_command(port:SerialPort, cmdlist: list[str]) -> None:
             tl: list[str] = [f"{q:02x}" for q in sublist]
             ts = " ".join(tl)
             print(f"{start+i:04x} | {ts}")
-    elif cmd == "enabledelay":
-        enableInterbyteDelay(port.avrLink)
-    elif cmd == "disabledelay":
-        disableInterbyteDelay(port.avrLink)
     elif cmd == "read":
         filename = cmdlist.pop(0)
         count = int(cmdlist.pop(0),0)
         offset = int(cmdlist.pop(0),0)
         with open(filename,"wb") as fp:
-            recvFile(port.avrLink,count=count,fp=fp,offset=offset)
+            recvFile(port.avrLink,count=count,fp=fp,offset=offset,multilineOutputFormat=multilineOutputFormat)
     elif cmd == "updiclock":
         speed = int(cmdlist.pop(0))
         port.avrLink.setClock(speed)
@@ -528,7 +557,9 @@ def process_command(port:SerialPort, cmdlist: list[str]) -> None:
                     numLeft -= len(inFlash)
                     flashOffset += len(inFlash)
                     numOK += len(inFlash)
-                    print( f"{round( 100 * (numOK / verifySize))}% ({numOK} of {verifySize} bytes) OK")
+                    printProgress(multilineOutputFormat, numOK, verifySize," [OK] ")
+                    #print( f"{round( 100 * (numOK / verifySize))}% ({numOK} of {verifySize} bytes) OK")
+            print()
             if ok:
                 print("Flash matches file",filename)
     else:
@@ -591,22 +622,56 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         epilog=commandHelpText,
         formatter_class=argparse.RawDescriptionHelpFormatter
+        #formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
     parser.add_argument("--list",action="store_true",help="List detected serial ports")
     parser.add_argument("--port",help="Name of serial port to use. Ex: COM3 or /dev/ttyACM0")
     parser.add_argument("--no-enable-programming", action="store_true",help="Don't enable programming mode upon UPDI connection")
     parser.add_argument("--no-disconnect", action="store_true",help="Don't reset the AVR and disconnect when done")
     c = ", ".join(chips.getChips())
-    parser.add_argument("--gpio", required=False,help="GPIO for UPDI")
+    parser.add_argument("--gpio", required=False,help="GPIO for UPDI",default=15)
     parser.add_argument("--chip", required=False,help=f"Chip model: One of: {c}")
     parser.add_argument("--ignoresig", required=False,action="store_true",help="Ignore signature mismatch")
     parser.add_argument("commands",action="store",nargs="*",help="Commands to execute")
     parser.add_argument("--help-debug",action="store_true",help=f"Show information about debugging and lower-level commands")
-    parser.add_argument("--updispeed",action="store",help="Set bit rate for UPDI communication.")
-    parser.add_argument("--timeout",action="store",help="Set timeout for communications in seconds")
-    parser.add_argument("--upditimeout",action="store",help="Set timeout for UPDI response in seconds")
-    parser.add_argument("--interbytedelay",action="store",help="Set delay between bytes sent")
+    parser.add_argument("--help-commands",action="store_true",help=f"Show information about available commands")
+    parser.add_argument("--updispeed",action="store",help="Set bit rate for UPDI communication.",default=64000)
+    parser.add_argument("--timeout",action="store",help="Set timeout for communications in seconds",default=1)
+    parser.add_argument("--upditimeout",action="store",help="Set timeout for UPDI response in seconds",default=0.5)
+    parser.add_argument("--senddelay",action="store",help="Set delay between bytes sent in microseconds",default=50)
+    parser.add_argument("--picodebug",action="store_true",help="Enable Pico debugging output")
+    parser.add_argument("--debug",action="store_true",help="Enable local debugging output")
+    parser.add_argument("--guardtime",action="store",help="Set UPDI guard time: 0...6; higher numbers are faster",default=6)
+    parser.add_argument("--multiline",action="store_true", help="Use multiline output format")
+    parser.add_argument("--updiclock",action="store", help="UPDI clock: 0...3; lower numbers are faster",default=3)
+    parser.add_argument("--no-rdelay", action="store_true", help="Disable interbyte delay on receive")
+
+    #guardtime 6, senddelay=100, updispeed=200000: 14140bps
+    #guardtime 6, senddelay=50, updispeed=200000: 16235
+    #guardtime 6, senddelay=10, updispeed=200000: 17869
+    #guardtime 6, senddelay=1, updispeed=200000: 18197
+    #guardtime 6, senddelay=1, updispeed=200000, updiclock=2: 18180
+    #guardtime 6, senddelay=1, updispeed=200000, updiclock=2, no-rdelay: 18198
+    #guardtime 6, senddelay=1, updispeed=200000, updiclock=2, no verify: 26345
+
+    #time to write then verify: 7.79 seconds
+    #time to write and verify while writing: 7.882 seconds
+
+    #defaults:
+    #guardtime=6, updispeed=50000, senddelay=50: 7324 bps
+
+    #same as defaults but updispeed=100k: 11478bps
+    #same as defaults but updispeed=100k and senddelay=10: 12324bps
+
+
     args = parser.parse_args()
+
+    if args.help_commands or args.help_debug:
+        if args.help_commands:
+            print(commandHelpText)
+        if args.help_debug:
+            print(debugcommands)
+        return
 
     if args.list:
         SerialPort.listPorts()
@@ -622,41 +687,22 @@ def main() -> None:
     else:
         chip = None
 
-    if not args.timeout:
-        serialTimeout = 0.5
-    else:
-        serialTimeout = float(args.timeout)
+    if args.debug:
+        log.setDebugEnable(True)
 
-    if not args.upditimeout:
-        updiTimeout = 0.25
-    else:
-        updiTimeout = float(args.upditimeout)
+    port = SerialPort(serialTimeout=float(args.timeout))
 
-    if args.updispeed:
-        updiSpeed = int(args.updispeed)
-    else:
-        updiSpeed = 38400
-
-    if args.gpio:
-        gpio = int(args.gpio)
-    else:
-        gpio = 0
-
-
-    port = SerialPort(chip=chip, serialTimeout=serialTimeout, gpio=gpio, updiSpeed=updiSpeed,
-        updiTimeout=updiTimeout,
-        ignoreSignature=True if args.ignoresig else False
+    avrLink = UpdiLink.UpdiLink(port=port, chip=chip, gpio=int(args.gpio), updiSpeed=int(args.updispeed),
+            updiTimeout=float(args.upditimeout), ignoreSignature=args.ignoresig,
+            picoDebug=args.picodebug, guardTime=int(args.guardtime),
+            updiClock=int(args.updiclock), sendDelay=int(args.senddelay)
     )
-
-    if args.no_enable_programming:
-        port.avrLink.enableProgrammingOnConnect = False
+    port.setUpdiLink(avrLink)
 
     if args.port:
         port.setPortName(args.port)
 
-    if args.help_debug:
-        print(debugcommands)
-        return
+
 
     port.connect()
 
@@ -666,11 +712,14 @@ def main() -> None:
 
     port.avrLink.connectToUPDI()
 
+    if args.no_rdelay:
+        disableInterbyteDelay(avrLink)
+
     try:
         i=0
         commands = args.commands[:]
         while len(commands):
-            process_command(port,commands)
+            process_command(port,commands,multilineOutputFormat=args.multiline)
         sys.exit(0)
     finally:
         #profiling.report()

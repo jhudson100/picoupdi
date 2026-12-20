@@ -4,7 +4,11 @@ import time
 
 startTime = time.time()
 
-DEBUG=True
+DEBUG=False
+
+def setDebugEnable(b:bool) -> None:
+    global DEBUG
+    DEBUG = b
 
 def debug(*args: Any) -> None:
     if DEBUG:

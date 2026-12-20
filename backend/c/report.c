@@ -167,6 +167,13 @@ void initParityError(ErrorInfo* errorInfo,const char* msg, uint8_t value, uint8_
 
 void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
     initParityError(&errorInfo,msg,value,parity,firstStop,secondStop);
+    dbgprintf("PARITY ERROR: %s value=%02x parity=%d s1=%d s2=%d\n",
+                errorInfo.msg,
+                errorInfo.info.parityError.value,
+                errorInfo.info.parityError.parity,
+                errorInfo.info.parityError.firstStop,
+                errorInfo.info.parityError.secondStop
+            );
     longjmp(errorJumpBuffer,1);
 }
 
@@ -180,6 +187,18 @@ void initFrameError(ErrorInfo* errorInfo, const char* msg, uint8_t value, uint8_
 }
 void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
     initFrameError(&errorInfo,msg,value,parity,firstStop,secondStop);
+    char vc=' ';
+    if(errorInfo.info.frameError.value >= 32 && errorInfo.info.frameError.value <= 126)
+        vc=errorInfo.info.frameError.value;
+    dbgprintf("FRAME ERROR: %s value=0x%02x=%d=%c parity=%d s1=%d s2=%d\n",
+        errorInfo.msg,
+        errorInfo.info.frameError.value,
+        errorInfo.info.frameError.value,
+        vc,
+        errorInfo.info.frameError.parity,
+        errorInfo.info.frameError.firstStop,
+        errorInfo.info.frameError.secondStop
+    );
     longjmp(errorJumpBuffer,1);
 }
 
@@ -216,7 +235,12 @@ void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t e
 void InternalError(const char* msg, uint8_t value){
     errorInfo.type = PROTOCOL_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
-    errorInfo.info.protocolError.value=value;
+    errorInfo.info.internalError.value=value;
+    dbgprintf("INTERNAL ERROR: msg=%s value=0x%x=%d\n",
+                errorInfo.msg,
+                errorInfo.info.internalError.value,
+                errorInfo.info.internalError.value
+            );
     longjmp(errorJumpBuffer,1);
 }
 
@@ -224,6 +248,7 @@ void reportError(){
     responseStart(false);
     responseInt("type",errorInfo.type);
     responseString("msg", errorInfo.msg);
+    
 
     switch(errorInfo.type){
         case PARITY_ERROR:

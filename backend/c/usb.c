@@ -2,10 +2,10 @@
 
 
 #include "tusb.h"
-#include "pico/stdio.h"
-#include "pico/stdio/driver.h"
+// #include "pico/stdio.h"
+// #include "pico/stdio/driver.h"
 #include "pico/async_context_threadsafe_background.h"
-#include "hardware/uart.h"
+// #include "hardware/uart.h"
 #include "hardware/gpio.h"
 #include "pico/status_led.h"
 
@@ -13,15 +13,15 @@
 #include "RingBuffer.h"
 #include "util.h"
 
-#define STDIO_INTERFACE 0
+#define UPDI_INTERFACE 0
 #define SERIAL_MONITOR_INTERFACE 1
 
 
 //buffers for holding data to be sent from one place to another
-RingBuffer fromHostToStdio;
-RingBuffer fromStdioToHost;
-RingBuffer fromUartToHost;
-RingBuffer fromHostToUart;
+RingBuffer fromHostToUpdi;
+RingBuffer fromUpdiToHost;
+RingBuffer fromMonToHost;
+RingBuffer fromHostToMon;
 
 
 async_context_threadsafe_background_t asyncContext;
@@ -34,29 +34,14 @@ void usbUnlock(){
     async_context_release_lock(&asyncContext.core);
 }
 
-
-typedef void (*AvailableCallback)(void*);
-AvailableCallback stdioDataAvailableCallback;
-void* availableParam;
-void stdio_set_avail_callback(AvailableCallback f, void* param){
-    usbLock();
-    stdioDataAvailableCallback = f;
-    availableParam = param;
-    bool doCall = (fromStdioToHost.count > 0);
-    usbUnlock();
-    if( f && doCall ){
-        f(param);
-    }
-}
-
 //this should only be called from async context
 void pullAsMuchDataFromUartToRingBufferAsPossible(bool lock){
-    while( uart_is_readable(SERIAL_MONITOR_UART) && fromUartToHost.count < RING_BUFFER_SIZE ){
+    while( uart_is_readable(SERIAL_MONITOR_UART) && fromMonToHost.count < RING_BUFFER_SIZE ){
         uint8_t c;
         //we verified  the uart is readable, so this should not block
         uart_read_blocking(SERIAL_MONITOR_UART,&c, 1);
         //this should never fail since we checked for capacity
-        ringBufferPutNoBlockIfFull( lock ? &asyncContext : NULL, &fromUartToHost, c );
+        ringBufferPut( lock ? &asyncContext : NULL, &fromMonToHost, c );
     }
 }
     
@@ -64,9 +49,9 @@ void pullAsMuchDataFromUartToRingBufferAsPossible(bool lock){
 void sendAsMuchDataFromRingBufferToUartAsPossible(bool lock){
     //send as much data out the uart as we can, stopping if the uart can't accept more data
     //or the ring buffer is empty
-    while( uart_is_writable(SERIAL_MONITOR_UART) && fromHostToUart.count > 0 ){
+    while( uart_is_writable(SERIAL_MONITOR_UART) && fromHostToMon.count > 0 ){
         char c;
-        bool took = ringBufferTakeNoBlockIfEmpty( lock ? &asyncContext : NULL, &fromHostToUart, &c );
+        bool took = ringBufferTake( lock ? &asyncContext : NULL, &fromHostToMon, &c );
         if(took){
             uart_write_blocking(SERIAL_MONITOR_UART, &c, 1);
         } else {
@@ -89,13 +74,16 @@ void sendFromRingBufferToUSB( bool lock, unsigned interface, RingBuffer* rbuff){
 
             unsigned count = min( 
                 tud_cdc_n_write_available(interface),
-                min( rbuff->count, sizeof(buf) )
+                min( 
+                    rbuff->count, 
+                    sizeof(buf) 
+                )
             );
             if( count == 0 )
                 break;
-            //this should never fail since we verified count above
             for(unsigned i=0;i<count;++i){
-                ringBufferTakeNoBlockIfEmpty( lock ? &asyncContext : NULL, rbuff, &buf[i]);
+                //we already hold the lock, so don't lock again
+                ringBufferTake( NULL, rbuff, &buf[i]);
             }
 
             char* p = buf;
@@ -137,9 +125,10 @@ void recvFromUSBToRingBuffer(bool lock, unsigned interface, RingBuffer* rbuff){
             //error?
             break;
         }
-        //this should never fail since we verified capacity above
+        //this should never fail since nr <= count
+        //we're holding the lock, so don't lock again
         for(unsigned i=0;i<nr;++i){
-            ringBufferPutNoBlockIfFull( lock ? &asyncContext : NULL,rbuff,buf[i]);
+            ringBufferPut( NULL,rbuff,buf[i]);
         }
     }
     if(lock)
@@ -152,25 +141,34 @@ void recvFromUSBToRingBuffer(bool lock, unsigned interface, RingBuffer* rbuff){
 //receive notification from TinyUSB at a time when the ring buffers were full.
 //In that case, we need to drain them whenever space becomes available.
 static void periodicTask(async_context_t* ctx, async_at_time_worker_t* w){
+
+    // static unsigned ledtick=0;
+    // static bool ledstate=true;
+    // ledtick++;
+    // if(ledtick == 250 ){
+    //     ledstate = !ledstate;
+    //     ledtick=0;
+    //     status_led_set_state(ledstate);
+    // }
     tud_task();
 
-    if( tud_cdc_n_connected(STDIO_INTERFACE) ){
-        recvFromUSBToRingBuffer(false, STDIO_INTERFACE, &fromHostToStdio );
-        sendFromRingBufferToUSB(false, STDIO_INTERFACE, &fromStdioToHost );
+    if( tud_cdc_n_connected(UPDI_INTERFACE) ){
+        recvFromUSBToRingBuffer(false, UPDI_INTERFACE, &fromHostToUpdi );
+        sendFromRingBufferToUSB(false, UPDI_INTERFACE, &fromUpdiToHost );
     } else {
-        ringBufferClear(NULL,&fromHostToStdio);
-        ringBufferClear(NULL,&fromStdioToHost);
+        ringBufferClear(NULL,&fromHostToUpdi);
+        ringBufferClear(NULL,&fromUpdiToHost);
     }
     
     if( tud_cdc_n_connected(SERIAL_MONITOR_INTERFACE) ){
-        recvFromUSBToRingBuffer(false, SERIAL_MONITOR_INTERFACE, &fromHostToUart);
+        recvFromUSBToRingBuffer(false, SERIAL_MONITOR_INTERFACE, &fromHostToMon);
         sendAsMuchDataFromRingBufferToUartAsPossible(false);
         pullAsMuchDataFromUartToRingBufferAsPossible(false); //take the opportunity to empty the uart queue
-        sendFromRingBufferToUSB(false,SERIAL_MONITOR_INTERFACE, &fromUartToHost );
+        sendFromRingBufferToUSB(false,SERIAL_MONITOR_INTERFACE, &fromMonToHost );
 
     } else {
-        ringBufferClear(NULL,&fromHostToUart);
-        ringBufferClear(NULL,&fromUartToHost);
+        ringBufferClear(NULL,&fromHostToMon);
+        ringBufferClear(NULL,&fromMonToHost);
     }
 
     async_context_add_at_time_worker_in_ms(ctx,w,1);
@@ -180,14 +178,11 @@ static void periodicTask(async_context_t* ctx, async_at_time_worker_t* w){
 //the tud_task callback, so we need not take the lock
 void tud_cdc_rx_cb(uint8_t interface){
     switch(interface){
-        case STDIO_INTERFACE:
-            recvFromUSBToRingBuffer(false, interface, &fromHostToStdio);
-            // if( fromHostToStdio.count && stdioDataAvailableCallback ){
-            //     stdioDataAvailableCallback(availableParam);
-            // }
+        case UPDI_INTERFACE:
+            recvFromUSBToRingBuffer(false, interface, &fromHostToUpdi);
             break;
         case SERIAL_MONITOR_INTERFACE:
-            recvFromUSBToRingBuffer(false, interface, &fromHostToUart);
+            recvFromUSBToRingBuffer(false, interface, &fromHostToMon);
             sendAsMuchDataFromRingBufferToUartAsPossible(false);
             break;
     }
@@ -198,11 +193,11 @@ void tud_cdc_rx_cb(uint8_t interface){
 //the USB interface
 void tud_cdc_tx_complete_cb(uint8_t interface){
     switch(interface){
-        case STDIO_INTERFACE:
-            sendFromRingBufferToUSB( false , interface, &fromStdioToHost );
+        case UPDI_INTERFACE:
+            sendFromRingBufferToUSB( false , interface, &fromUpdiToHost );
             break;
         case SERIAL_MONITOR_INTERFACE:
-            sendFromRingBufferToUSB( false, interface, &fromUartToHost );
+            sendFromRingBufferToUSB( false, interface, &fromMonToHost );
             break;
     }
 }
@@ -218,9 +213,10 @@ void tud_umount_cb(void){
 //called by tud_task in async context when line state changes
 void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts){
     switch(interface){
-        case STDIO_INTERFACE:
+        case UPDI_INTERFACE:
             outputString("PICO_UPDI_BACKEND\r\n");
             return;
+
         case SERIAL_MONITOR_INTERFACE:
             const char* c = "SERIAL_MONITOR\r\n";
             const char* p = c;
@@ -228,70 +224,11 @@ void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts){
                 //if we've just gone from disconnected to connected,
                 //the ring buffer should be empty so this 
                 //should not fail. If it does fail, we just drop the data.
-                ringBufferPutNoBlockIfFull(NULL,&fromUartToHost,*p);
+                ringBufferPut(NULL,&fromMonToHost,*p);
                 p++;
             }
             return;
     } 
-}
-
-//called by stdio to write data
-void stdio_outchars(const char* b, int len){
-    usbLock();
-    bool conn = tud_cdc_n_connected(STDIO_INTERFACE);
-    usbUnlock();
-
-    if(!conn ){
-        //ignore the rest of the data
-        return;
-    }
-
-    while(len>0){
-        //FIXME: Make function to put multiple characters to ring buffer at once?
-        //if usb is disconnected, ring buffer will be automatically cleared,
-        //so we need not check for that case here; the 'put' will
-        //eventually succeed.
-        ringBufferPutBlockIfFull(&asyncContext, &fromStdioToHost,*b);
-        b++;
-        len--;
-    }
-}
-
-//called by stdio when it requests output to be flushed.
-//need to lock to prevent async task from accessing usb at the same time
-void stdio_outflush(){
-    usbLock();
-    if( tud_cdc_n_connected(STDIO_INTERFACE ))
-        tud_cdc_n_write_flush(STDIO_INTERFACE);
-    usbUnlock();
-}
-
-
-//called by stdio when it wants to read characters
-//Block if data not available
-int stdio_inchars(char* b, int len){
-    int nr=0;
-
-    if(len==0)
-        return 0;
-
-    //block on first character; don't block for the rest
-    char c = ringBufferTakeBlockIfEmpty(&asyncContext,&fromHostToStdio);
-    *b = c;
-    b++;
-    nr++;
-    len--;
-
-    //take as many as we can until we reach len or buffer is exhausted
-    while( len > 0 ){
-        if( !ringBufferTakeNoBlockIfEmpty(&asyncContext, &fromHostToStdio, b ) )
-            break;
-        b++;
-        nr++;
-        len--;
-
-    }
-    return nr;
 }
 
 //this function processes as much uart data (send/receive) as possible and, if all data
@@ -307,7 +244,7 @@ bool readAndWriteAsMuchUartDataAsPossibleAndReenableInterrupts(bool lock)
     //if the uart still has data for us or we still have data
     //that needs to be sent to the uart,
     //we must try again later. Leave interrupts disabled
-    if( uart_is_readable(SERIAL_MONITOR_UART) || fromHostToUart.count > 0 ){
+    if( uart_is_readable(SERIAL_MONITOR_UART) || fromHostToMon.count > 0 ){
         return false;
     } else {
         //receive interrupt is cleared
@@ -374,16 +311,16 @@ void uartIRQ(){
     uart_set_irqs_enabled(SERIAL_MONITOR_UART, false, false);
 }
 
-
 void initUSB(){
 
 
     //set up ring buffers. This must be done before the USB system
     //has been initialized
-    ringBufferInit(&fromStdioToHost);
-    ringBufferInit(&fromHostToStdio);
-    ringBufferInit(&fromUartToHost);
-    ringBufferInit(&fromHostToUart);
+    ringBufferInit(&fromUpdiToHost);
+    ringBufferInit(&fromHostToUpdi);
+
+    ringBufferInit(&fromMonToHost);
+    ringBufferInit(&fromHostToMon);
      
     //rh = "root hub"
     tusb_rhport_init_t init = {
@@ -405,20 +342,6 @@ void initUSB(){
         .do_work = periodicTask
     };
     async_context_add_at_time_worker_in_ms(&(asyncContext.core),&periodicWorker,1);
-
-    // // set up our stdio replacement
-    // static stdio_driver_t myStdio = {
-    //     .out_chars = stdio_outchars,
-    //     .out_flush = stdio_outflush,
-    //     .in_chars = stdio_inchars,
-    //     //.set_chars_available_callback=stdio_set_avail_callback,
-    //     .crlf_enabled=false
-    // };
-
-    // // true=is enabled
-    // stdio_set_driver_enabled(&myStdio,true);
-    // // use only our driver
-    // stdio_filter_driver(&myStdio);
 
     //set up UART forwarding
     //must set gpio function first to avoid losing data
@@ -453,7 +376,8 @@ void setSerialBaudRate(unsigned rate){
 
 
 void outputChar(char c){
-    ringBufferPutBlockIfFull(&asyncContext, &fromStdioToHost, c);
+    while(!ringBufferPut(&asyncContext, &fromUpdiToHost,c) ){
+    }
 }
 
 void outputString(const char* s){
@@ -463,14 +387,20 @@ void outputString(const char* s){
 }
 
 char readChar(){
-    return ringBufferTakeBlockIfEmpty(&asyncContext, &fromHostToStdio);
+    char c;
+    while( !ringBufferTake(&asyncContext,&fromHostToUpdi,&c)){
+
+    }
+    return c;
 }
 
 
 void readData(void* p, unsigned count){
     char* c = (char*) p;
     while(count>0){
-        *c++ = ringBufferTakeBlockIfEmpty(&asyncContext,&fromHostToStdio);
+        while( !ringBufferTake( &asyncContext, &fromHostToUpdi,c)){
+        }
+        c++;
         count--;
     }
 }

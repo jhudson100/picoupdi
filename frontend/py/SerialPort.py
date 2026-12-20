@@ -21,13 +21,14 @@ from chips import Chip
 DEBUG=False
 
 class SerialPort:
-    def __init__(self,chip:Chip|None,serialTimeout:float, gpio: int, updiSpeed:int, updiTimeout: float, ignoreSignature:bool) -> None:
+    def __init__(self,serialTimeout:float) -> None:
         self.portname:str|None = None
         self.port: Any|None = None
-        self.avrLink = UpdiLink(self, chip=chip, gpio=gpio, updiSpeed=updiSpeed,
-            updiTimeout=updiTimeout, ignoreSignature=ignoreSignature
-        )
         self.serialTimeout = serialTimeout
+        self.avrLink: UpdiLink
+
+    def setUpdiLink(self,ul: UpdiLink) -> None:
+        self.avrLink = ul
 
     def setPortName(self,name:str) -> None:
         """Set serial port name. It is an error
@@ -53,7 +54,9 @@ class SerialPort:
 
     def discardInput(self) -> None:
         if self.port:
-            self.port.reset_input_buffer()
+            x = self.port.read_all()
+            debug("discardInput:",x)
+            #self.port.reset_input_buffer()
 
     def disconnect(self) -> None:
         if self.port:

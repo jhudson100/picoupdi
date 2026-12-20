@@ -64,7 +64,8 @@ class UpdiLink:
 
     def __init__(self, port: "SerialPort",
                 chip: chips.Chip|None, gpio: int, updiSpeed: int, ignoreSignature:bool,
-                updiTimeout:float):
+                updiTimeout:float, picoDebug: bool, guardTime:int,
+                updiClock:int, sendDelay:int):
         self.connected=False
         self.connectCallbacks:list[Callable[["UpdiLink"],None]]=[]
         self.disconnectCallbacks:list[Callable[["UpdiLink"],None]]=[]
@@ -76,6 +77,14 @@ class UpdiLink:
         self.gpio=gpio
         self.updiSpeed=updiSpeed
         self.ignoreSignature = ignoreSignature
+        self.picoDebug = picoDebug
+        if guardTime < 0 or guardTime > 6:
+            guardTime=0
+        self.guardTime = guardTime
+        if updiClock < 0 or updiClock > 3:
+            updiClock=3
+        self.updiClock = updiClock
+        self.sendDelay =  sendDelay
 
     def addConnectCallback(self,c:Callable[["UpdiLink"],None]) -> None:
         self.connectCallbacks.append(c)
@@ -109,14 +118,8 @@ class UpdiLink:
                 self.BREAK()
                 self.requestReset()
 
-            #synchronize
-            self.port.discardInput()
-            self.port.write("\n\n\nVERSION\n\n\n")
-            self.waitForPrompt()
-            time.sleep(0.5)
-            self.port.discardInput()
-
-            # ~ self.UPDISPEED(self.updiSpeed)
+            if self.picoDebug:
+                self.DEBUG(1)
 
             #we can enable programming even if we don't
             #know which chip model we have yet.
@@ -134,23 +137,22 @@ class UpdiLink:
                     print("Give the --ignoresig argument to ignore the signature mismatch")
                     sys.exit(1)
 
-            #reduce guard bit time to 2 cycles
-            print("WARNING")
-            # ~ v = self.LDCS(0x02)
-            # ~ v &= ~0b111
-            # ~ v |= 6
-            # ~ self.STCS(addr=0x02, value=v)
+            #set guard time.
+            #0=128 cycles, 6=2 cycles
+            v = self.LDCS(0x02)
+            v &= ~0b111
+            v |= self.guardTime
+            self.STCS(addr=0x02, value=v)
 
-            #set updi clock to 16MHz
+            #set updi clock
             #8MHz is supported at all voltage/temperature ranges
             #16MHz is supported at 0-50 degrees C at lower voltages
             #   or at full temperature range at 4.5V
             #32MHz is only supported at 4.5V
-            print("WARNING")
-            #v = self.LDCS(0x09)
-            #v &= ~0x03
-            #v |= 1      #1=16MHz; 2=8MHz; 3=4MHz
-            #self.STCS(addr=0x09, value=v)
+            v = self.LDCS(0x09)
+            v &= ~0x03
+            v |= self.updiClock      #0=32MHz; 1=16MHz; 2=8MHz; 3=4MHz
+            self.STCS(addr=0x09, value=v)
 
             for c in self.connectCallbacks:
                 c(self)
@@ -167,8 +169,12 @@ class UpdiLink:
 
     def CONNECT_UPDI(self) -> bool:
         debug("CONNECT_UPDI")
-        J = self._sendCommand(f"CONNECT_UPDI {self.gpio} {self.updiSpeed} {self.updiTimeout}")
+        J = self._sendCommand(f"CONNECT_UPDI {self.gpio} {self.updiSpeed} {self.updiTimeout} {self.sendDelay}")
         return typing.cast(bool,J["already_connected"])
+
+    def DEBUG(self, enabled:int) -> None:
+        debug(f"DEBUG {enabled}")
+        self._sendCommand(f"DEBUG {enabled}")
 
     def BREAK(self) -> None:
         self._sendCommand("BREAK")
@@ -418,7 +424,7 @@ class UpdiLink:
         #self.KEY(KEY_CHIP_ERASE)
         #print("AFTER CE:",bin(self.LDCS(0x07)))
         self.KEY(KEY_CHIP_NVM_PROG)
-        debug("AFTER NVM:",bin(self.LDCS(0x07)))
+        # ~ debug("AFTER NVM:",bin(self.LDCS(0x07)))
 
         ks = self.LDCS(0x07)
         if not (ks & (1<<4)):
@@ -433,7 +439,7 @@ class UpdiLink:
             #self.KEY(KEY_CHIP_ERASE)
             #print("AFTER CE:",bin(self.LDCS(0x07)))
             self.KEY(KEY_CHIP_NVM_PROG)
-            print("AFTER NVM:",bin(self.LDCS(0x07)))
+            # ~ print("AFTER NVM:",bin(self.LDCS(0x07)))
         else:
             debug("NVM programming has been enabled")
 

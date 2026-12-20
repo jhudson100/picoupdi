@@ -62,13 +62,39 @@ set pins,1
 set pins,0              ;debugging
 
 .wrap_target
-    set x,11            //12 iterations, including start, parity, stops
-    wait 0 pin 0 [7]
+
+    ;total delay after wait before sampling pin = 8 cycles
+    wait 0 pin 0 [5]
+    set x,9            //10 iterations: 1 start, 8 data, 1 parity
+    ;16 cycles per loop iteration
     bitloop:
         set pins, 1         ;debugging
         in pins, 1      
         set pins, 0 [12]    ;debugging
         jmp x--, bitloop
+    
+    ;first stop bit
+    ;instead of taking 16 cycles, take
+    ;12 total so we can finish the last stop bit in time
+    ;Since we drop back 4 cycles here
+    ;we have 8+4=12 cycles in the second stop bit's period
+    ;to make sure we finish and reach the wait in time
+    set pins,1
+    in pins,1
+    set pins, 0 [9]
+
+    ;last stop bit
+    set pins,1
+    in pins,1
+    set pins,0
+
+    in null, 20
+    push block
+.wrap
+
+
+
+
 
     ;in pins, 1 [15]    ;d0    
     ;in pins, 1 [15]    ;d1
@@ -81,8 +107,8 @@ set pins,0              ;debugging
     ;in pins, 1 [15]    ;p
     ;in pins, 1 [15]    ;s1
     ;in pins, 1         ;s2
-    in null, 20        ;right align data
-    push block          ;we should never block since that means lost data
-.wrap
+    ;in null, 20        ;right align data
+    ;push block          ;we should never block since that means lost data
+;.wrap
 
     

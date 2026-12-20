@@ -46,7 +46,7 @@ pico_generate_pio_header(picoupdi ${CMAKE_CURRENT_LIST_DIR}/sendReceive.pio)
 pico_enable_stdio_usb(picoupdi 0)
 
 #1=enable serial over uart pins
-pico_enable_stdio_uart(picoupdi 0)
+pico_enable_stdio_uart(picoupdi 1)
 
 #this creates the map, bin, hex, and uf2 files
 pico_add_extra_outputs(picoupdi)

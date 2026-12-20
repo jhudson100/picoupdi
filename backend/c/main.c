@@ -1,7 +1,3 @@
-#error TODO
-->Set up gpio0/1 for uart0 for debugging
-->Send stdio to uart0
-->Reconfigure debug gpio for pio to be gpio 2 or similar instead of 0
 
 
 //The backend to handle low-level communication
@@ -36,6 +32,7 @@ jmp_buf errorJumpBuffer;
 char* nextToken(char* toScan){
     static char empty[1] = {0};
     static char* p=empty;
+    unsigned counter = 0;
 
     if( toScan ){
         p=toScan;
@@ -45,13 +42,24 @@ char* nextToken(char* toScan){
         p = empty;
     }
 
-    while( *p && isspace(*p) )
+    while( *p && isspace(*p) ){
         ++p;
+        ++counter;
+        #warning debug
+        if( counter > MAX_LINE_LENGTH){
+            DEBUG("PAST END IN nextToken()?");
+        }
+    }
 
     char* ret = p;
 
-    while( *p && !isspace(*p) )
+    while( *p && !isspace(*p) ){
         ++p;
+        ++counter;
+        if( counter > MAX_LINE_LENGTH ){
+            DEBUG("PAST END 2 IN nextToken()?");
+        }
+    }
 
     if( *p == '\0' ){
         //at end of string
@@ -60,6 +68,8 @@ char* nextToken(char* toScan){
         *p='\0';
         p++;
     }
+    // DEBUGSTR("nextToken(): Token=",ret);
+    // DEBUGSTR("nextToken(): rest=",p);
     return ret;
 }
  
@@ -72,11 +82,7 @@ bool readLine(char* p, unsigned maxLength){
         if( maxLength == 0 )
             return false;
 
-        #warning
-        status_led_set_state(1);
         char c = readChar();
-        status_led_set_state(0);
-
 
         if( c == '\r' || c == '\n' ){
             *p='\0';
@@ -119,70 +125,70 @@ void do_st_repeat(uint16_t size){
 }
 
 
-void CMD_ST_RV(){
-    char* p = nextToken(0);
-    if(!p)
-        ProtocolError("No addr",0);
-    uint32_t addr = atol(p);
-    p = nextToken(0);
-    if(!p)
-        ProtocolError("No size",0);
-    uint16_t size = atol(p);
-    if( size == 0 || size > 256)
-        ProtocolError("Bad size",size);
-    p = nextToken(0);
-    if(!p)
-        ProtocolError("No flags",0);
-    uint8_t flags = atol(p);
+// void CMD_ST_RV(){
+//     char* p = nextToken(0);
+//     if(!p)
+//         ProtocolError("No addr",0);
+//     uint32_t addr = atol(p);
+//     p = nextToken(0);
+//     if(!p)
+//         ProtocolError("No size",0);
+//     uint16_t size = atol(p);
+//     if( size == 0 || size > 256)
+//         ProtocolError("Bad size",size);
+//     p = nextToken(0);
+//     if(!p)
+//         ProtocolError("No flags",0);
+//     uint8_t flags = atol(p);
 
-    bool verifyAfterWrite = (flags&1);
+//     bool verifyAfterWrite = (flags&1);
 
-    //100ms delay works here
-    //20ms delay works here
-    //10ms delay works here
-    //5ms delay works here
-    //2ms reliably results in the
-    //remote avr losing sync or throwing
-    //a bogus parity error
-    delay_ms(10);
+//     //100ms delay works here
+//     //20ms delay works here
+//     //10ms delay works here
+//     //5ms delay works here
+//     //2ms reliably results in the
+//     //remote avr losing sync or throwing
+//     //a bogus parity error
+//     delay_ms(10);
 
-    DEBUGU16("ST PTR_ITSELF",addr);
+//     DEBUGU16("ST PTR_ITSELF",addr);
 
-    if( addr <= 0xffff ){
-        ST(PTR_ITSELF, SIZE_WORD, addr );
-    } else {
-        ST(PTR_ITSELF, SIZE_3BYTE, addr );
-    }
+//     if( addr <= 0xffff ){
+//         ST(PTR_ITSELF, SIZE_WORD, addr );
+//     } else {
+//         ST(PTR_ITSELF, SIZE_3BYTE, addr );
+//     }
 
-    uint8_t* B = scratchSpace;
-    uint16_t ctr=size;
-    while(ctr>0){
-        readData(B,1);
-        B++;
-        ctr--;
-    }
-    DEBUG("ST_REPEAT");
-    ST_REPEAT(scratchSpace,size-1);
+//     uint8_t* B = scratchSpace;
+//     uint16_t ctr=size;
+//     while(ctr>0){
+//         readData(B,1);
+//         B++;
+//         ctr--;
+//     }
+//     DEBUG("ST_REPEAT");
+//     ST_REPEAT(scratchSpace,size-1);
 
-    if( verifyAfterWrite ){
-        DEBUG("ST PTR_ITSELF AGAIN");
-        if( addr <= 0xffff ){
-            ST(PTR_ITSELF, SIZE_WORD, addr  );
-        } else {
-            ST(PTR_ITSELF, SIZE_3BYTE, addr );
-        }
-        DEBUG("LD_REPEAT_VERIFY");
-        uint8_t badValue;
-        uint16_t idx = LD_REPEAT_VERIFY(scratchSpace,size-1,&badValue);
-        if( idx == size ){
-            success0();
-        } else {
-            VerificationError("Mismatch",idx,badValue,scratchSpace[idx]);
-        }
-    } else {
-        success0();
-    }
-}
+//     if( verifyAfterWrite ){
+//         DEBUG("ST PTR_ITSELF AGAIN");
+//         if( addr <= 0xffff ){
+//             ST(PTR_ITSELF, SIZE_WORD, addr  );
+//         } else {
+//             ST(PTR_ITSELF, SIZE_3BYTE, addr );
+//         }
+//         DEBUG("LD_REPEAT_VERIFY");
+//         uint8_t badValue;
+//         uint16_t idx = LD_REPEAT_VERIFY(scratchSpace,size-1,&badValue);
+//         if( idx == size ){
+//             success0();
+//         } else {
+//             VerificationError("Mismatch",idx,badValue,scratchSpace[idx]);
+//         }
+//     } else {
+//         success0();
+//     }
+// }
 
 void CMD_LD(){
     char* p = nextToken(0);
@@ -261,7 +267,7 @@ void CMD_VERSION(){
 
 void CMD_CONNECT_UPDI(){
     DEBUG("CONNECTUPDI");
-    //CONNECT_UPDI gpio bitrate updiTimeoutMs
+    //CONNECT_UPDI gpio bitrate updiTimeoutMs sendDelay
     char* p = nextToken(0);
     if(!p)
         ProtocolError("No gpio",0);
@@ -270,11 +276,21 @@ void CMD_CONNECT_UPDI(){
     if(!p)
         ProtocolError("No bitrate",0);
     unsigned bitRate = atol(p);
+
     p = nextToken(0);
     if(!p)
         ProtocolError("No timeout",0);
     unsigned updiTimeout = atol(p);
+    
+    p = nextToken(0);
+    if(!p)
+        ProtocolError("No delay time",0);
+    uint32_t delaymicroseconds = atol(p);
+
+    updiSetBackToBackDelay(delaymicroseconds);
+
     DEBUG("ENABLEUPDI");
+   
     if( enableUpdi(gpio,bitRate,updiTimeout) )
         success1("already_connected",0);
     else
@@ -400,19 +416,7 @@ void CMD_LDS(){
 //         outputEnd();
 //     }
 // }
-
-void CMD_BACKTOBACK(){
-    //set the delay between back-to-back transmissions
-    //to the avr
-    //BACKTOBACK microseconds
-    char* p = nextToken(0);
-    if(!p)
-        ProtocolError("No delay time",0);
-    uint32_t microseconds = atol(p);
-    updiSetBackToBackDelay(microseconds);
-    success0();
-}
-
+ 
 // void CMD_GPIO(){
 //     char* p = nextToken(0);
 //     if(!p)
@@ -470,6 +474,18 @@ void CMD_SERIAL(){
     if(!p)
         ProtocolError("No baud rate",0);
     setSerialBaudRate(atol(p));
+    success0();
+}
+
+void CMD_DEBUG(){
+    //enable debug output
+    //DEBUG 0
+    //DEBUG 1
+    char* p = nextToken(0);
+    if(!p)
+        ProtocolError("No flag",0);
+    unsigned en = atol(p);
+    setDebuggingOutput(en?true:false);
     success0();
 }
 
@@ -547,11 +563,14 @@ void processLine()
         ProtocolError("Line is too long",0);
     }
 
+    DEBUGSTR("GOT LINE:",line);
 
     char* action = nextToken(line);
     if(!action){
         ProtocolError("Bad action",0);
     }
+
+    DEBUGSTR("Action is ",action);
 
     #define ELSEIF( tok )                                              \
         else if( 0 == strcmp( #tok, action ) ) { CMD_ ## tok (); }     \
@@ -561,7 +580,7 @@ void processLine()
     }
     ELSEIF( ST_REPEAT )
     ELSEIF( LD_REPEAT )
-    ELSEIF( ST_RV )
+    // ELSEIF( ST_RV )
     ELSEIF( LDS )
     ELSEIF( STS )
     ELSEIF( STS_M )
@@ -576,9 +595,9 @@ void processLine()
     ELSEIF( KEY )
     ELSEIF( SIB )
     // ELSEIF( TIMEOUT )
-    ELSEIF( BACKTOBACK )
     ELSEIF( SERIAL )
     ELSEIF( PWM )
+    ELSEIF( DEBUG )
     // ELSEIF( UPDISPEED )
     // ELSEIF( GPIO )
     else {
@@ -591,20 +610,21 @@ int main(){
     //set system clock to 100MHz
     //false=don't halt if we can't get there exactly
     set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,false);
+    stdio_init_all();
 
     status_led_init();
 
     status_led_set_state(1);
-    delay_ms(100);
+    delay_ms(250);  //bootup LED time
     status_led_set_state(0);
-    
+
+
+    fputs("PICO UPDI DEBUG CONSOLE\n",stdout);
+    DEBUG("DEBUG MODE ACTIVE");
+
     initUSB();
     
-    //takes about 1.25 seconds for usb to become ready
-    delay_ms(2000);
-    
 
-    DEBUG("DEBUG MODE ACTIVE");
     while(1){
         outputString("\r\n@@>");
         resetError();

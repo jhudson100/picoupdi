@@ -10,20 +10,23 @@
 //15=bottom left
 #define GPIO_NUMBER 15
 
+//debug GPIO
+#define DEBUG_GPIO_NUMBER 2
+
 //UART for serial monitor
 //16=bottom right
 //17=one up from bottom right
-#define SERIAL_MONITOR_UART uart0
-#define SERIAL_MONITOR_UART_IRQ UART0_IRQ
-#define SERIAL_MONITOR_DATA_IN 17
-#define SERIAL_MONITOR_DATA_OUT 16
+#define SERIAL_MONITOR_UART uart1
+#define SERIAL_MONITOR_UART_IRQ UART1_IRQ
+#define SERIAL_MONITOR_DATA_IN 5
+#define SERIAL_MONITOR_DATA_OUT 4
 
 //default bit rate for serial monitor
 #define SERIAL_MONITOR_BIT_RATE 115200
 
 //for updi communication, not pico <-> host
 //Conservative default; can adjust higher as needed.
-#define DEFAULT_BIT_RATE 56800
+#define DEFAULT_BIT_RATE 38400
 
 //small delay between bytes; AVR stops
 //responding if we send bytes back to back
