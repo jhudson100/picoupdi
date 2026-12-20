@@ -101,8 +101,17 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     sm_config_set_out_pins( &confT, gpioNumber, 1 );
     sm_config_set_in_pins( &confR, gpioNumber );
 
-    #warning debugging
-    sm_config_set_set_pins(&confR, DEBUG_GPIO_NUMBER ,1 );
+    // #warning debugging
+    // sm_config_set_set_pins(&confR, DEBUG_GPIO_NUMBER ,1 );
+
+
+    gpio_set_function(gpioNumber,pio_get_funcsel(pioT));
+    gpio_set_pulls(gpioNumber,false,false);  // Microchip says not to use pull downs at all
+    gpio_set_input_enabled(gpioNumber,true);
+
+    //fast/12ma works to 200kbps; slow/4ma does too
+    gpio_set_slew_rate(gpioNumber,GPIO_SLEW_RATE_SLOW);
+    gpio_set_drive_strength(gpioNumber,GPIO_DRIVE_STRENGTH_4MA);
 
 
     //This configures the pad for input (set inputEnable=1)
@@ -114,9 +123,10 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     //and we don't want to switch output away
     //from the transmit pio
 
-    #warning debugging
-    pio_gpio_init(pioR,DEBUG_GPIO_NUMBER);
+    // #warning debugging
+    // pio_gpio_init(pioR,DEBUG_GPIO_NUMBER);
 
+    
     //shift right on both, no autopull, 0 autopull threshold
     sm_config_set_out_shift(&confT, true, false,0);
     sm_config_set_in_shift(&confT, true, false, 0);

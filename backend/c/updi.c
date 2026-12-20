@@ -217,27 +217,14 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     //initialize updi system for communication
     setReceiveTimeout(updiTimeout);
 
-    #warning make a define for this number PIO0 to correspond to T state machine
-    gpio_set_function(gpioNumber,GPIO_FUNC_PIO0);
-    gpio_set_pulls(gpioNumber,false,false);  //pull up only; Microchip says not to use pull downs at all
-    gpio_set_input_enabled(gpioNumber,true);
-    #warning check these
-    gpio_set_slew_rate(gpioNumber,GPIO_SLEW_RATE_FAST);
-    gpio_set_drive_strength(gpioNumber,GPIO_DRIVE_STRENGTH_12MA);
+    // #warning debugging also remove debugging code from pio program
+    // gpio_set_function(DEBUG_GPIO_NUMBER,GPIO_FUNC_PIO1);
+    // gpio_set_pulls(DEBUG_GPIO_NUMBER,false,false); 
+    // gpio_set_input_enabled(DEBUG_GPIO_NUMBER,true);
+    // gpio_set_slew_rate(DEBUG_GPIO_NUMBER,GPIO_SLEW_RATE_FAST);
+    // gpio_set_drive_strength(DEBUG_GPIO_NUMBER,GPIO_DRIVE_STRENGTH_4MA);
 
 
-    #warning debugging also remove debugging code from pio program
-    gpio_set_function(DEBUG_GPIO_NUMBER,GPIO_FUNC_PIO1);
-    gpio_set_pulls(DEBUG_GPIO_NUMBER,false,false); 
-    gpio_set_input_enabled(DEBUG_GPIO_NUMBER,true);
-
-    //FAST/12MA works to about 200bps
-    //SLOW/4MA works to 200bps too
-    gpio_set_slew_rate(DEBUG_GPIO_NUMBER,GPIO_SLEW_RATE_SLOW);
-    gpio_set_drive_strength(DEBUG_GPIO_NUMBER,GPIO_DRIVE_STRENGTH_4MA);
-
-
-    DEBUG("INITPIO");
     initPio(gpioNumber,bitRate);
 
     //set line low

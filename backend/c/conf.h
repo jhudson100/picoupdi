@@ -11,7 +11,7 @@
 #define GPIO_NUMBER 15
 
 //debug GPIO
-#define DEBUG_GPIO_NUMBER 2
+// #define DEBUG_GPIO_NUMBER 2
 
 //UART for serial monitor
 //16=bottom right
@@ -34,5 +34,5 @@
 //100us seems to be reliable
 #define DEFAULT_BACK_TO_BACK_DELAY 100
 
-//PWM GPIO. 0=top left corner. 
-#define PWM_GPIO 0
+//PWM GPIO
+#define PWM_GPIO 14

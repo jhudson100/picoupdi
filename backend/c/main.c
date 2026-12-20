@@ -45,7 +45,6 @@ char* nextToken(char* toScan){
     while( *p && isspace(*p) ){
         ++p;
         ++counter;
-        #warning debug
         if( counter > MAX_LINE_LENGTH){
             DEBUG("PAST END IN nextToken()?");
         }

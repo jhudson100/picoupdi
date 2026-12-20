@@ -57,9 +57,9 @@ sendBreak:
 .program recvPio
 
 set pindirs,1   ;output
-set pins,0
-set pins,1
-set pins,0              ;debugging
+;set pins,0
+;set pins,1
+;set pins,0              ;debugging
 
 .wrap_target
 
@@ -68,9 +68,21 @@ set pins,0              ;debugging
     set x,9            //10 iterations: 1 start, 8 data, 1 parity
     ;16 cycles per loop iteration
     bitloop:
-        set pins, 1         ;debugging
+
+        ;debugging: Use this to see on oscilloscope
+        ;when samples are happening
+        ;set pins, 1         ;debugging
+
+        ;use this if not debugging
+        nop
+
         in pins, 1      
-        set pins, 0 [12]    ;debugging
+
+        ;use this if debugging
+        ;set pins, 0 [12]    
+        ;use this if not debugging
+        nop [12]
+
         jmp x--, bitloop
     
     ;first stop bit
@@ -79,14 +91,32 @@ set pins,0              ;debugging
     ;Since we drop back 4 cycles here
     ;we have 8+4=12 cycles in the second stop bit's period
     ;to make sure we finish and reach the wait in time
-    set pins,1
+
+    ;debugging
+    ;set pins,1
+    ;not debugging
+    nop
+
     in pins,1
-    set pins, 0 [9]
+
+    ;debugging
+    ;set pins, 0 [9]
+    ;not debugging
+    nop [9]
 
     ;last stop bit
-    set pins,1
+
+    ;debugging
+    ;set pins,1
+    ;not debugging
+    nop
+
     in pins,1
-    set pins,0
+
+    ;debugging
+    ;set pins,0
+    ;not debugging
+    nop
 
     in null, 20
     push block
