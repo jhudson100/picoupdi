@@ -662,6 +662,11 @@ def main() -> None:
 
     #same as defaults but updispeed=100k: 11478bps
     #same as defaults but updispeed=100k and senddelay=10: 12324bps
+    #same as defaults but updispeed=200k and senddelay=?: 18217bps
+    #same as defaults but updispeed=250k and senddelay=1: 19825bps
+    #fails at 300k and 275k
+    #defaults, senddelay=1, speed=250k, read: 64012bps
+    #defaults, senddelay=1, speed=250k, no-rdelay, read: 63941bps
 
 
     args = parser.parse_args()

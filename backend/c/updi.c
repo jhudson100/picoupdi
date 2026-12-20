@@ -5,6 +5,7 @@
 #include "pico/stdlib.h"
 #include "pio.h"
 #include "report.h"
+#include "pico/status_led.h"
 
 // static unsigned bitRate = DEFAULT_BIT_RATE;
 // unsigned gpioNumber = GPIO_NUMBER;
@@ -71,9 +72,11 @@ uint8_t recvByte(){
 
     // DEBUG("recvByte()");
 
+    status_led_set_state(true);
     uint32_t sdata;
 
     if(!pioGet(&sdata,updiReceiveTimeout)){
+        status_led_set_state(false);
         DEBUG("===========RECEIVE TIMEOUT===============");
         //See if we can retrieve an error condition from the AVR
         sendBreak();
@@ -92,6 +95,8 @@ uint8_t recvByte(){
             TimeoutError("Timeout on receive, status",sdata);
         }
     }
+
+    status_led_set_state(false);
 
 
     //sdata also has start bit
@@ -225,9 +230,11 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     gpio_set_function(DEBUG_GPIO_NUMBER,GPIO_FUNC_PIO1);
     gpio_set_pulls(DEBUG_GPIO_NUMBER,false,false); 
     gpio_set_input_enabled(DEBUG_GPIO_NUMBER,true);
-    #warning check these
-    gpio_set_slew_rate(DEBUG_GPIO_NUMBER,GPIO_SLEW_RATE_FAST);
-    gpio_set_drive_strength(DEBUG_GPIO_NUMBER,GPIO_DRIVE_STRENGTH_12MA);
+
+    //FAST/12MA works to about 200bps
+    //SLOW/4MA works to 200bps too
+    gpio_set_slew_rate(DEBUG_GPIO_NUMBER,GPIO_SLEW_RATE_SLOW);
+    gpio_set_drive_strength(DEBUG_GPIO_NUMBER,GPIO_DRIVE_STRENGTH_4MA);
 
 
     DEBUG("INITPIO");
