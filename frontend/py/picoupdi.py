@@ -7,6 +7,7 @@
 import subprocess
 import sys
 import log
+import Exceptions
 
 try:
     import serial                       #type: ignore
@@ -740,6 +741,8 @@ def main() -> None:
                     print("Warning: Could not disconnect on exit")
 
 
-#import cProfile
-#cProfile.run("main()")
-main()
+try:
+    main()
+except Exceptions.ProgException as e:
+    print(e)
+    sys.exit(1)

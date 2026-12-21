@@ -2,7 +2,7 @@ from typing import Callable
 import time
 from Exceptions import PredicateTimeout
 
-TIMEOUT=10.0
+TIMEOUT=3.0
 def waitUntilTrue(predicate: Callable[[],bool], maxTime:float|int|None=None) -> bool:
     if maxTime == None:
         deadline = time.time() + TIMEOUT
