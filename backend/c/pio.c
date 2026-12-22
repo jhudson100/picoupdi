@@ -5,6 +5,7 @@
 #include "report.h"
 #include "pio.h"
 #include "hardware/dma.h"
+#include "try.h"
 
 static const int T_STATE_MACHINE ;
 static const int R_STATE_MACHINE ;
@@ -59,13 +60,14 @@ void stopPio(){
 }
 
 
-void initPio(unsigned gpioNumber_, unsigned bitRate){
+bool __attribute__((warn_unused_result)) initPio(unsigned gpioNumber_, unsigned bitRate) 
+{ 
      
     gpioNumber = gpioNumber_;
 
     if(bitRate == 0 ){
         stopPio();
-        return;
+        return true;
     }
 
     if( pioActive ){
@@ -75,15 +77,9 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
     offsetT = pio_add_program(pioT,&sendPio_program);
     offsetR = pio_add_program(pioR,&recvPio_program);
     
-    stateMachineT = pio_claim_unused_sm(pioT,false);
-    stateMachineR = pio_claim_unused_sm(pioR,false);
-
-    if( stateMachineT < 0 || stateMachineR < 0 ){
-        DEBUG("NO STATE MACHINE");
-        outputString("NO STATE MACHINE\n");
-        return;
-    }
-    
+    stateMachineT = pio_claim_unused_sm(pioT,true);
+    stateMachineR = pio_claim_unused_sm(pioR,true);
+ 
     confT = sendPio_program_get_default_config(offsetT);
     confR = recvPio_program_get_default_config(offsetR);
 
@@ -141,22 +137,27 @@ void initPio(unsigned gpioNumber_, unsigned bitRate){
 
     //apply conf. Also clears the fifos.
     int rv = pio_sm_init(pioT, stateMachineT, offsetT, &confT );
-    if(rv)
-        InternalError("SM init",0);
+    if(rv){
+        InternalError("SM init",0); //ok
+        return false;
+    }
 
     rv = pio_sm_init(pioR, stateMachineR, offsetR, &confR );
-    if(rv)
-        InternalError("SM init",1);
+    if(rv){
+        InternalError("SM init",1); //ok
+        return false;
+    }
     
     pio_sm_set_enabled(pioT,stateMachineT,true);
     pio_sm_set_enabled(pioR,stateMachineR,true);
 
     dmaChannel = dma_claim_unused_channel(true);
     DEBUGU32("GOT DMA",dmaChannel);
-    pioNewTransaction();
+    TRY(pioNewTransaction());
     
     DEBUG("PIO active");
     pioActive=true;
+    return true;
 }
 
 
@@ -200,7 +201,7 @@ void restartDMA()
     DEBUGU32("DMA started; transfcount",dma_channel_hw_addr(dmaChannel)->transfer_count);
 }
 
-void pioPut12(uint32_t v){
+bool __attribute__((warn_unused_result)) pioPut12(uint32_t v){
     //11 = 1 start bit, 8 data bits, 1 parity bit, 2 stop bits are encoded in v
     //NOTE: Someone will need to empty the receiver's queue since
     //this data will appear there as well
@@ -209,89 +210,37 @@ void pioPut12(uint32_t v){
     uint32_t x = pio_sm_get_blocking(pioT,stateMachineT);    //indicates transmission is complete
     if( x != v )
         DEBUGU32("PIO Tmit SM responded:",x);
-    return;
+    return true;
 }
 
 //v has 8 data bits + 9th bit is parity bit
 //special: 0xffffffff
 //This function adds the start, parity, and stop bits
 //and also reads from the receive queue
-void pioPut(uint32_t v){
+bool __attribute__((warn_unused_result)) pioPut(uint32_t v) {
     if( v == 0xffffffff )
-        pioPut12(v);   //break
+        TRY(pioPut12(v));   //break
     else{
         v<<=1;  //start bit
         v |= 0b110000000000;     //stop bits
-        pioPut12(v);
+        TRY(pioPut12(v));
         uint32_t r;
         if(!pioGet(&r,100)){
-            InternalError("Did not get echo",0);
+            InternalError("Did not get echo",0); //ok
+            return false;
         } else {
             // DEBUGU32("Got echo",r);
         }
         if( r != v ){
             DEBUGU32U32("ECHO mismatch: exp/actual",v,r);
-            InternalError("Echo mismatch",r);
+            InternalError("Echo mismatch",r); //ok
+            return false;
         }
     }
+    return true;
 }
-/*
 
-    //state machine operation:
-    //if we send 0xffffffff, it initiates a break condition.
-    //break will continue being active until we send any other value
-    //to the state machine at which point break is released.
-    //For 0-255: Byte is sent as ordinary byte
-    //Note that the parity bit is also included in v so v
-    //is really within the range 0...511 (9 bit number)
-    pio_sm_put_blocking(pioT,stateMachineT,v);
-
-    unsigned r = pio_sm_get_blocking(pioT,stateMachineT);
-
-    if( breakIsActive ){
-        //break has been terminated
-        breakIsActive = false;
-        //caller will need to flush receiver's queue
-        if( r != 0x13 ){
-            InternalError("Termination of break should have given 0x13",r);
-        }
-    } else {
-        if( v == 0xffffffff ){
-            //we should get 0x08 to indicate that break is active.
-            //Caller will need to flush receiver's queue
-            //after break is done
-            if( r == 0x08 ){
-                DEBUG("Break condition now active");
-                breakIsActive=true;
-            } else {
-                InternalError("Break expects 0x08",r);
-            }
-        } else {
-            //sending ordinary byte
-            if( r != 0x12 ){
-                InternalError("Send ordinary byte expects 0x12",r);
-            }
-
-            if( discardRecvQueue ){
-                //discard value from receiver's queue; it will be an echo
-                //of the sender's value
-                uint32_t r = pio_sm_get_blocking(pioR,stateMachineR);
-                uint8_t stops = r >> 9;
-
-                //check data+parity and stops
-                if( (r & 0x1ff) != v || stops != 3){
-                    DEBUGU32U32U32("Wrong receive:",r & 0xff, (r>>8)&1, stops );
-                    InternalError("Wrong receive",r);
-                } else {
-                    DEBUGU32("Correct echo of stops, parity, value=",r);
-                }
-            }
-        }
-    }
-}
-    */
-
-bool pioGet(uint32_t* value, unsigned timeoutMS){
+bool __attribute__((warn_unused_result)) pioGet(uint32_t* value, unsigned timeoutMS)  {
     absolute_time_t deadline = make_timeout_time_ms(timeoutMS);
     unsigned tcount=0;
 

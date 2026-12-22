@@ -5,6 +5,11 @@
 #define SYSTEM_CLOCK_MHZ 100
 #define BACKEND_VERSION 0x2658
 
+//UART for serial debug console
+#define SERIAL_DEBUG_UART 0
+#define SERIAL_DEBUG_TRANSMIT_GPIO 0
+#define SERIAL_DEBUG_RECV_GPIO 1
+
 //GPIO for programming pin
 //0=top left
 //15=bottom left

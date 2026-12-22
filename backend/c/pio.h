@@ -2,8 +2,8 @@
 
 #include "util.h"
 
-void initPio(unsigned gpioNumber_, unsigned bitRate);
-void pioPut12(uint32_t v);
-void pioPut(uint32_t v);
-bool pioGet(uint32_t* value, unsigned timeoutMS);
-bool pioNewTransaction();
+bool __attribute__((warn_unused_result)) initPio(unsigned gpioNumber_, unsigned bitRate) ;
+bool __attribute__((warn_unused_result)) pioPut12(uint32_t v);
+bool __attribute__((warn_unused_result)) pioPut(uint32_t v);
+bool __attribute__((warn_unused_result))pioGet(uint32_t* value, unsigned timeoutMS);
+bool __attribute__((warn_unused_result))pioNewTransaction();

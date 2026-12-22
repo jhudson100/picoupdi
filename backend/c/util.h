@@ -38,3 +38,12 @@ void DEBUGU32(const char* s, uint32_t v1);
 void DEBUGU32U32(const char* s, uint32_t v1,uint32_t v2);
 void DEBUGU32U32U32(const char* s, uint32_t v1,uint32_t v2, uint32_t v3);
 void setDebuggingOutput(bool enable);
+
+
+bool intToString(int32_t value, char buff[], unsigned len);
+bool unsignedToString(uint32_t value, char buff[], unsigned len);
+bool copyString(char* dest, const char* src, unsigned maxlen);
+bool stringsEqual(const char* s1, const char* s2);
+uint32_t stringToUnsigned(const char* s);
+bool isSpaceCharacter(char c);
+void initSerialDebugConsole();

@@ -6,36 +6,37 @@
 #include "pio.h"
 #include "report.h"
 #include "pico/status_led.h"
+#include "try.h"
 
 // static unsigned bitRate = DEFAULT_BIT_RATE;
 // unsigned gpioNumber = GPIO_NUMBER;
 unsigned backToBackDelay = DEFAULT_BACK_TO_BACK_DELAY;
 
 
-void sendBreak(){
+bool __attribute__((warn_unused_result)) sendBreak() {
     DEBUG("sendBreak()");
 
     //send break to remote. Datasheet recommends we
     //pull line low for 25 msec and do it twice.
 
-    pioPut12(0xffffffff); //initiate break condition
+    TRY(pioPut12(0xffffffff)); //initiate break condition
     delay_ms(25);   //hold line in break for 25ms
-    pioPut12(0);  //value is irrelevant
+    TRY(pioPut12(0));  //value is irrelevant
     delay_ms(1);    //wait 1ms for break to clear
-    pioPut12(0xffffffff);
+    TRY(pioPut12(0xffffffff));
     delay_ms(25);   //hold line in break for 25ms
-    pioPut12(0);  //value is irrelevant
+    TRY(pioPut12(0));  //value is irrelevant
     delay_ms(25);  //wait until break has cleared
     pioNewTransaction();    //clear receive buffers
-    return;
+    return true;
 }
 
 static const unsigned parities[16] = {
     0,1,1,0, 1,0,0,1, 1,0,0,1, 0,1,1,0
 };
 
-static
-void sendByte(uint8_t b){
+static __attribute__((warn_unused_result))
+bool sendByte(uint8_t b)  {
     //send data + parity to pio;
     //pio will handle start and stop bits
     DEBUGU8("sendByte",b);
@@ -45,15 +46,17 @@ void sendByte(uint8_t b){
     uint32_t s = b;
     uint32_t par = parities[b&0xf] ^ parities[(b>>4)&0xf];
     s |= par << 8;
-    pioPut(s);
+    TRY(pioPut(s));
+    return true;
 }
 
-static inline
-void sendSync(){
+static __attribute__((warn_unused_result))
+bool sendSync(){
     //Send a sync byte
     DEBUG("sync");
     pioNewTransaction();
-    sendByte(0x55);
+    TRY(sendByte(0x55));
+    return true;
 }
 
 //milliseconds: Even at 10kbps, we should get a byte back in
@@ -67,8 +70,8 @@ void setReceiveTimeout(uint16_t msec){
 
 //if ptr is null: Raise error
 //if ptr is not null: Store error information to destination and return -1
-static inline
-uint8_t recvByte(){
+static __attribute__((warn_unused_result)) 
+bool recvByte(uint8_t* ch) {
 
     // DEBUG("recvByte()");
 
@@ -79,13 +82,14 @@ uint8_t recvByte(){
         status_led_set_state(false);
         DEBUG("===========RECEIVE TIMEOUT===============");
         //See if we can retrieve an error condition from the AVR
-        sendBreak();
+        TRY(sendBreak());
 
         //LDCS 2: Status B register
-        sendSync();
-        sendByte( 0b1000'0000 | 1 );
+        TRY(sendSync());
+        TRY(sendByte( 0b1000'0000 | 1 ));
         if(!pioGet(&sdata,updiReceiveTimeout)){
             TimeoutError("Timeout on receive, no status",0xff);
+            return false;
         } else {
             DEBUGU8("UPDI reports error status",sdata);
             //sdata will have start, parity, and stop bits
@@ -93,6 +97,7 @@ uint8_t recvByte(){
             sdata >>= 1;        //remove start bit
             sdata &= 0xff;      //mask parity and stop bits
             TimeoutError("Timeout on receive, status",sdata);
+            return false;
         }
     }
 
@@ -114,106 +119,116 @@ uint8_t recvByte(){
 
     if( start != 0 ){
         InternalError("Bad start bit",start);
+        return false;
     }
 
     if(stop1 != 1 || stop2 != 1){
         FrameError("Bad stop bits", v,parity, stop1,stop2);
+        return false;
     }
 
     if(expectedParity != parity){
         ParityError("Parity error", v,parity,stop1,stop2);
+        return false;
     }
 
     DEBUGU8("Received",v);
-    return v;
+    *ch=v;
+    return true;
 }
 
 
-static inline
-bool waitAck(){
+static  __attribute__((warn_unused_result))
+bool waitAck() {
     uint8_t b;
-    b = recvByte();
+    TRY(recvByte(&b));
     if( b != 0x40){
         ProtocolError("Expected ACK",b);
+        return false;
     }
     DEBUG("ACK ok (0x40)");
     return true;
 }
 
-uint32_t LD(PointerType ptrType, DataSize dataSize){
+
+bool __attribute__((warn_unused_result))
+LD(PointerType ptrType, DataSize dataSize, uint32_t* v)  {
 
     DEBUG("LD");
 
-    sendSync();
+    TRY(sendSync());
     uint8_t cmd = 0b0010'0000 | (ptrType<<2) | dataSize;
-    sendByte(cmd);
-    uint32_t v = 0;
+    TRY(sendByte(cmd));
+    *v = 0;
     for(uint8_t i=0;i<=dataSize;++i){
-        uint32_t tmp = recvByte();
+        uint8_t tmp8;
+        uint32_t tmp;
+        TRY(recvByte(&tmp8));
+        tmp=tmp8;
         tmp <<= (i*8);
-        v |= tmp;
+        *v |= tmp;
     }
 
-    return v;
+    return true;
 }
 
 
-void ST(PointerType ptrType, DataSize dataSize, uint32_t data){
+bool __attribute__((warn_unused_result))
+ST(PointerType ptrType, DataSize dataSize, uint32_t data) {
 
     //Store to memory location.
     //If data is two or three bytes, send lsByte first
-    //~ DEBUG("ST");
-
-    sendSync();
+    TRY(!sendSync());
     uint8_t cmd = 0b0110'0000 | (ptrType<<2) | (dataSize) ;
-    //~ DEBUGU8("cmd",cmd);
-    sendByte(cmd);
+    TRY(!sendByte(cmd));
 
     //dataSize is 00 (for one byte), 01 (for two bytes), or 10 (for three bytes)
     //Thus, we add one for the loop count
     for(uint8_t i=0;i<=dataSize;++i){
-        //~ DEBUGU8("data",data&0xff);
-        sendByte( data & 0xff );
+        TRY(sendByte( data & 0xff ));
         data >>= 8;
     }
-    //~ DEBUG("STack?");
-    waitAck();
-    //~ DEBUG("ST!");
+    TRY(waitAck());
+    return true;
 
 }
 
 
-uint8_t LDCS(uint8_t addr){
+bool __attribute__((warn_unused_result))
+LDCS(uint8_t addr, uint8_t* d)  {
     //load (read) control/status register
 
-    sendSync();
-    sendByte( 0b1000'0000 | addr );
-    uint8_t d = recvByte();
-
-    return d;
+    TRY(sendSync());
+    TRY(sendByte( 0b1000'0000 | addr ));
+    TRY(recvByte(d));
+    return true;
 }
 
-void STCS(uint8_t addr,uint8_t data){
+bool __attribute__((warn_unused_result))
+STCS(uint8_t addr,uint8_t data) {
     //store (write) control/status register
 
-    sendSync();
-    sendByte( 0b1100'0000 | addr );
-    sendByte(data);
-
+    TRY(sendSync());
+    TRY(sendByte( 0b1100'0000 | addr ));
+    TRY(sendByte(data));
+    return true;
     //~ setInput();
 }
 
-void REPEAT_1(uint8_t count){
+bool __attribute__((warn_unused_result))
+REPEAT_1(uint8_t count){
     //NOTE: Actual repeat value is count+1
     //(so repeat of 256 is denoted by count==255)
 
-    sendSync();
-    sendByte(0b1010'0000 | SIZE_BYTE);
-    sendByte( count );
+    TRY( sendSync());
+    TRY( sendByte(0b1010'0000 | SIZE_BYTE));
+    TRY( sendByte( count ));
+    return true;
 
 }
 
-bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
+bool __attribute__((warn_unused_result))
+enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     //initialize updi system for communication
     setReceiveTimeout(updiTimeout);
 
@@ -224,17 +239,16 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     // gpio_set_slew_rate(DEBUG_GPIO_NUMBER,GPIO_SLEW_RATE_FAST);
     // gpio_set_drive_strength(DEBUG_GPIO_NUMBER,GPIO_DRIVE_STRENGTH_4MA);
 
-
-    initPio(gpioNumber,bitRate);
+    TRY(initPio(gpioNumber,bitRate));
 
     //set line low
     //must be low >200ns and <1us, but
     //AVR's don't seem to mind if it's held low longer.
-    pioPut12(0xffffffff);
+    TRY(pioPut12(0xffffffff));
     delay_us(1);    //hold line low to enable updi
     //release line; UPDI holds it low until it's ready
     //for communication; this is always <200us
-    pioPut12(0);       //value is ignored; this is just to release the break
+    TRY(pioPut12(0));       //value is ignored; this is just to release the break
     
     //must send sync character within 14000us = 14ms
     //must not send before 200us
@@ -243,13 +257,13 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     pioNewTransaction();
 
     //parity=0
-    pioPut(0x055);
+    TRY(pioPut(0x055));
 
     delay_ms(1); //probably not needed, but just make sure everything is stable
 
     DEBUG("Sending break at end of init");
     //send break in case AVR was stuck before
-    sendBreak();
+    TRY(sendBreak());
 
     pioNewTransaction();
 
@@ -258,7 +272,7 @@ bool enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
 }
 
 
-void ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
+bool __attribute__((warn_unused_result)) ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne) {
     //lengthMinusOne=the length of the block minus one
     //  ex: If the block is 256 bytes, lengthMinusOne is 255.
 
@@ -277,32 +291,34 @@ void ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
 
     if( lengthMinusOne > 0 ){
         //~ DEBUG("REPEAT_1");
-        REPEAT_1(lengthMinusOne);
+        TRY(REPEAT_1(lengthMinusOne));
     }
 
     //~ DEBUGU8("*(ptr++)",*data);
-    ST(PTR_DEREF_POSTINC, SIZE_BYTE, *data++ );
+    TRY(ST(PTR_DEREF_POSTINC, SIZE_BYTE, *data++ ));
 
     //if length is 1, lengthMinusOne is zero and this loop never executes.
     //if length is 2, lengthMinusOne is 1 and this loop executes once.
     //etc.
     while(lengthMinusOne > 0 ){
         //~ DEBUGU8("data",*data);
-        sendByte(*data++);
+        TRY(sendByte(*data++));
         lengthMinusOne--;
         //response from UPDI.
         //recvByte checks parity and stop bits
-        uint8_t v = recvByte();
+        uint8_t v;
+        TRY(recvByte(&v));
         //~ DEBUGU8("ack",v);
-        if( v != 0x40 )
+        if( v != 0x40 ){
             ProtocolError("Send block ack",v);
+            return false;
+        }
     }
-    //~ DEBUG("ST_REPEAT done");
-
-
+    return true;
 }
 
-void LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
+bool __attribute__((warn_unused_result))
+LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne) {
 
     //receive data and stream to stdout.
     //Size = lengthMinusOne + 1
@@ -323,30 +339,33 @@ void LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne){
 
 
     if(lengthMinusOne > 0 )
-        REPEAT_1(lengthMinusOne);
+        TRY(REPEAT_1(lengthMinusOne));
 
-    sendSync();
+    TRY(sendSync());
 
     //LD command, no ack
-    sendByte(0b0010'0000 | (PTR_DEREF_POSTINC<<2) | SIZE_BYTE );
-    *data++ = recvByte();
+    TRY(sendByte(0b0010'0000 | (PTR_DEREF_POSTINC<<2) | SIZE_BYTE ));
+    TRY(recvByte(data));
+    data++;
     //if count is 1, lengthMinusOne is zero and the loop does not execute.
     //if count is 2, lengthMinusOne is 1 and the loop executes once
     while(lengthMinusOne > 0 ){
-        *data++ = recvByte();
+        TRY(recvByte(data));
+        data++;
         lengthMinusOne--;
     }
-
-
-
+    return true;
 }
 
 
-uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badValue){
+bool __attribute__((warn_unused_result)) 
+LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badValue, uint16_t* badIndex) {
     //like LD_REPEAT but instead of copying data
     //into the 'data' pointer, verify the contents match.
     //Return the index of the first mismatch or length
-    //(i.e., lengthMinusOne+1) if it all matches
+    //(i.e., lengthMinusOne+1) if it all matches. This is returned in badIndex.
+    //Return false if communication error occurs, true
+    //if communication was OK (but verification might still have failed).
 
     //lengthMinusOne is the number of bytes to verify minus one
     // (ex: For a count of 256, set lengthMinusOne to 255).
@@ -356,18 +375,19 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
 
 
     if(lengthMinusOne > 0 )
-        REPEAT_1(lengthMinusOne);
+        TRY(REPEAT_1(lengthMinusOne));
 
     uint16_t idx=0;
-    uint16_t badIndex=lengthMinusOne+1;
+    *badIndex=lengthMinusOne+1;
     bool ok=false;
 
-    sendSync();
+    TRY(sendSync());
 
     //LD command, *(ptr++), byte size
-    sendByte(0b0010'0100 );
+    TRY(sendByte(0b0010'0100 ));
 
-    uint8_t v = recvByte();
+    uint8_t v;
+    TRY(recvByte(&v));
     if( *data != v ){
         ok=false;
         *badValue = v;
@@ -376,58 +396,51 @@ uint16_t LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badVal
         idx++;
     }
 
-    //we can't do an early exit since
+    //we can't do an early exit (unless there's a communication error) since
     //the remote will send all the data we requested.
 
     //if count is 1, lengthMinusOne is zero and the loop does not execute.
     //if count is 2, lengthMinusOne is 1 and the loop executes once
     while(lengthMinusOne > 0 ){
-        v = recvByte();
+        TRY(recvByte(&v));
 
         if(ok && *data != v ){
             ok=false;
             *badValue=v;
-            badIndex=idx;
+            *badIndex=idx;
         }
         data++;
         idx++;
         lengthMinusOne--;
     }
 
-
-
-    return badIndex;
+    return true;
 }
 
 
-void KEY(const uint8_t key[8]){
-
-
-    sendSync();
-    sendByte( 0b1110'0000 );
+bool __attribute__((warn_unused_result)) KEY(const uint8_t key[8]) {
+    TRY(sendSync());
+    TRY(sendByte( 0b1110'0000 ));
     for(uint8_t i=0;i<8;++i){
-        //~ DEBUGU8("KEY",key[i]);
-        sendByte(key[i]);
+        TRY(sendByte(key[i]));
     }
-
-
+    return true;
 }
 
-void SIB(uint8_t sib[16]){
-
-
-    sendSync();
-    sendByte( 0b1110'0101 );
+bool __attribute__((warn_unused_result)) SIB(uint8_t sib[16]) {
+    TRY(sendSync());
+    TRY(sendByte( 0b1110'0101 ));
     for(uint8_t i=0;i<16;++i){
-        sib[i] = recvByte();
+        TRY(recvByte(&(sib[i])));
     }
 
 
 }
 
-void STS(uint32_t addr, uint8_t value){
+bool __attribute__((warn_unused_result)) 
+STS(uint32_t addr, uint8_t value) {
 
-    sendSync();
+    TRY(sendSync());
     //~ if( addr < 256 ){
         //~ DEBUG("BYTE ADDR");
         //~ sendByte(0b0100'0000);
@@ -438,30 +451,26 @@ void STS(uint32_t addr, uint8_t value){
     //~ } else
     if( addr <= 0xffff ){
         //~ DEBUG("WORD ADDR");
-        sendByte(0b0100'0100);
-        sendByte(addr&0xff);
-        sendByte((addr>>8)&0xff);
-        //~ DEBUG("WAITACK");
-        waitAck();
-        //~ DEBUG("SENDVAL");
-        sendByte(value);
-        //~ DEBUG("WAITACK");
-        waitAck();
-        //~ DEBUG("DONE");
+        TRY(sendByte(0b0100'0100));
+        TRY(sendByte(addr&0xff));
+        TRY(sendByte((addr>>8)&0xff));
+        TRY(waitAck());
+        TRY(sendByte(value));
+        TRY(waitAck());
     } else {
-        //~ DEBUG("LONG ADDR");
-        sendByte(0b0100'1000);
-        sendByte(addr&0xff);
-        sendByte((addr>>8)&0xff);
-        sendByte((addr>>16)&0xff);
-        waitAck();
-        sendByte(value);
-        waitAck();
+        TRY(sendByte(0b0100'1000));
+        TRY(sendByte(addr&0xff));
+        TRY(sendByte((addr>>8)&0xff));
+        TRY(sendByte((addr>>16)&0xff));
+        TRY(waitAck());
+        TRY(sendByte(value));
+        TRY(waitAck());
     }
 
 }
 
-uint8_t LDS(uint32_t addr){
+bool __attribute__((warn_unused_result))
+LDS(uint32_t addr, uint8_t* v) {
 
     sendSync();
     //~ if( addr < 256 ){
@@ -471,39 +480,22 @@ uint8_t LDS(uint32_t addr){
     //~ } else
     if( addr <= 0xffff ){
         //~ DEBUG("LDS");
-        sendByte(0b0000'0100);
-        sendByte(addr&0xff);
-        sendByte((addr>>8)&0xff);
-        return recvByte();
+        TRY(sendByte(0b0000'0100));
+        TRY(sendByte(addr&0xff));
+        TRY(sendByte((addr>>8)&0xff));
+        TRY(recvByte(v));
     } else {
-        sendByte(0b0000'1000);
-        sendByte(addr&0xff);
-        sendByte((addr>>8)&0xff);
-        sendByte((addr>>16)&0xff);
-        return recvByte();
+        TRY(sendByte(0b0000'1000));
+        TRY(sendByte(addr&0xff));
+        TRY(sendByte((addr>>8)&0xff));
+        TRY(sendByte((addr>>16)&0xff));
+        TRY(recvByte(v));
     }
-
-
+    return true;
 }
-
-// BOOL updiSetBitRate(uint32_t bitRate_){
-//     bitRate = bitRate_;
-//     if( pioInitialized() )
-//         initPio(gpioNumber, bitRate);
-//     return TRUE;
-// }
+ 
 
 void updiSetBackToBackDelay(unsigned microseconds){
     backToBackDelay = microseconds;
 }
-
-//this will have no effect if called after pio initialized
-// bool updiSetGPIO(unsigned gpioNumber_){
-//     //don't enable pullup: UPDI target has
-//     //its own 20k pullup, and we should
-//     //not have a second one
-//     if( pioInitialized() )
-//         return false;
-//     gpioNumber = gpioNumber_;
-//     return true;
-// }
+ 

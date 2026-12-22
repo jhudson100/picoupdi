@@ -1,0 +1,6 @@
+#pragma once
+#include <stdlib.h>
+namespace std{
+    void free(void* v);
+    void* malloc(unsigned size);
+}

@@ -50,7 +50,7 @@ void responseInt(const char* key, uint32_t value){
     outputString(key);
     outputString("\": ");
     char buff[10];      //4 billion = 10 characters with trailing null.
-    itoa(value, buff, 10);
+    unsignedToString(value,buff,sizeof(buff));
     outputString(buff);
 
 }
@@ -61,17 +61,7 @@ void responseSint(const char* key, int32_t value){
     outputString(key);
     outputString("\": ");
     char buff[11];      //4 billion = 10 characters with trailing null.
-    if(value == INT32_MIN){
-        outputString( STRINGIFY(INT_MIN) );
-    } else {
-        if( value < 0 ){
-            buff[0] = '-';
-            value=-value;
-            itoa(value, buff+1, 10);
-        } else {
-            itoa(value, buff, 10);
-        }
-    }
+    intToString(value, buff, sizeof(buff));
     outputString(buff);
 
 }
@@ -91,7 +81,7 @@ void responseListItem(uint32_t value){
     }
     listHasData=true;
     char buff[10];      //4 billion = 10 characters with trailing null.
-    itoa(value, buff, 10);
+    unsignedToString(value, buff, 10);
     outputString(buff);
 
 }
@@ -152,7 +142,7 @@ ErrorInfo errorInfo;
 extern jmp_buf errorJumpBuffer;
 
 void copyErrorMessage(char* dest, const char* src){
-    strncpy(dest,src,MAX_ERROR_MESSAGE_LENGTH);
+    copyString(dest,src,MAX_ERROR_MESSAGE_LENGTH);
     errorInfo.msg[MAX_ERROR_MESSAGE_LENGTH-1] = '\0';
 }
 
@@ -174,7 +164,7 @@ void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstSt
                 errorInfo.info.parityError.firstStop,
                 errorInfo.info.parityError.secondStop
             );
-    longjmp(errorJumpBuffer,1);
+    reportError();
 }
 
 void initFrameError(ErrorInfo* errorInfo, const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
@@ -199,7 +189,7 @@ void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstSto
         errorInfo.info.frameError.firstStop,
         errorInfo.info.frameError.secondStop
     );
-    longjmp(errorJumpBuffer,1);
+    reportError();
 }
 
 void initProtocolError(ErrorInfo* errorInfo, const char* msg, uint8_t value){
@@ -209,7 +199,7 @@ void initProtocolError(ErrorInfo* errorInfo, const char* msg, uint8_t value){
 }
 void ProtocolError(const char* msg, uint8_t value){
     initProtocolError(&errorInfo,msg,value);
-    longjmp(errorJumpBuffer,1);
+    reportError();
 }
 
 void initTimeoutError(ErrorInfo* errorInfo,const char* msg, uint8_t value){
@@ -219,7 +209,7 @@ void initTimeoutError(ErrorInfo* errorInfo,const char* msg, uint8_t value){
 }
 void TimeoutError(const char* msg, uint8_t value){
     initTimeoutError(&errorInfo,msg,value);
-    longjmp(errorJumpBuffer,1);
+    reportError();
 }
 
 void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t expected){
@@ -228,7 +218,7 @@ void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t e
     errorInfo.info.verificationError.index = index;
     errorInfo.info.verificationError.value = value;
     errorInfo.info.verificationError.expected = expected;
-    longjmp(errorJumpBuffer,1);
+    reportError();
 }
 
 
@@ -241,7 +231,7 @@ void InternalError(const char* msg, uint8_t value){
                 errorInfo.info.internalError.value,
                 errorInfo.info.internalError.value
             );
-    longjmp(errorJumpBuffer,1);
+    reportError();
 }
 
 void reportError(){

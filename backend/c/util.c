@@ -3,6 +3,7 @@
 #include "conf.h"
 #include "pico/stdlib.h"
 #include "pico/status_led.h"
+#include <stdint.h>
 
 
 static bool debugOutputEnabled=false;
@@ -144,3 +145,160 @@ void DEBUGU32U32U32(const char* s, uint32_t v1,uint32_t v2, uint32_t v3){
     outputChar('\n');
 }
  
+
+
+bool unsignedToString(uint32_t value, char buff[], unsigned len){
+    if( len < 1 )
+        return false;
+    if( len < 2 ){
+        buff[0]=0;
+        return false;
+    }
+    if( value == 0 ){
+        buff[0]='0';
+        buff[1]=0;
+        return true;
+    }
+    char* p = buff;
+    char* end = buff + len;
+    uint32_t divisor = 1'000'000'000;
+    bool printed=0;
+    while( divisor > 0 ){
+        unsigned q = value / divisor;
+        unsigned r = value % divisor;
+        if( q == 0 ){
+            if(printed){
+                if( p < end ){
+                    *p = '0';
+                    p++;
+                } else {
+                    *(end-1) = 0;
+                    return false;
+                }
+            } else {
+            }
+        } else {
+            if( p < end ){
+                *p = '0' + q;
+                p++;
+                printed=true;
+            } else {
+                *(end-1) = 0;
+                return false;
+            }
+        }
+        divisor /= 10;
+        value = r;
+    }
+    if( p < end ){
+        *p = '\0';
+        return true;
+    } else {
+        *(end-1) = 0;
+        return false;
+    }
+}
+
+bool intToString(int32_t value, char buff[], unsigned len)
+{
+    if( len < 1 )
+        return false;
+    if( len < 2 ){
+        buff[0]=0;
+        return false;
+    }
+
+    char* p = buff;
+    if( value < 0 ){
+        if( value == -2'147'483'648 ){
+            if( len  < 12 ){
+                buff[0]=0;
+                return false;
+            } else {
+                copyString( buff, "-2147483648",len);
+                return true;
+            }
+        } else {
+            p[0]='-';
+            p++;
+            len--;
+            value = -value;
+        }
+    }
+    return unsignedToString(value, p, len );
+}
+
+bool copyString(char* dest, const char* src, unsigned maxlen)
+{
+    if(maxlen == 0 )
+        return false ;
+
+    while(true){
+        if( maxlen == 1 ){
+            //last byte available in dest; if not at end of src, indicate truncation
+            *dest = 0;
+            if( *src )
+                return false;
+            else
+                return true;
+        }
+        *dest = *src;
+        if(!*src){
+            return true;
+        }
+        dest++;
+        src++;
+        maxlen--;
+    }
+}
+
+unsigned strlen(const char* s){
+    unsigned len=0;
+    while(*s){
+        len++;
+        s++;
+    }
+    return len;
+}
+
+bool stringsEqual(const char* s1, const char* s2){
+    while(true){
+        if(!*s1 && !*s2)
+            return true;
+        if(!*s1 )
+            return false;
+        if(!*s2 )
+            return false;
+        if( *s1 != *s2 )
+            return false;
+        s1++;
+        s2++;
+    }
+}
+
+uint32_t stringToUnsigned(const char* s){
+    uint32_t v = 0;
+    while(true){
+        if( *s >= '0' && *s <= '9' ){
+            v *= 10;
+            v += *s + '0';
+        } else {
+            return v;
+        }
+    }
+}
+
+bool isSpaceCharacter(char c){
+    return (c==' ' || c == '\t' || c == '\n' || c == '\r');
+}
+
+
+void initSerialDebugConsole(){
+    gpio_set_function(SERIAL_DEBUG_TRANSMIT_GPIO, UART_FUNCSEL_NUM(SERIAL_DEBUG_UART,SERIAL_DEBUG_TRANSMIT_GPIO));
+    gpio_set_function(SERIAL_DEBUG_RECV_GPIO, UART_FUNCSEL_NUM(SERIAL_DEBUG_UART,SERIAL_DEBUG_RECV_GPIO));
+    uart_init(uart_get_instance(SERIAL_DEBUG_UART),115200);
+    uart_set_format(uart_get_instance(SERIAL_DEBUG_UART),8,1,UART_PARITY_NONE);
+}
+
+??SET CALLBACK
+    uart_write_blocking(uart_get_instance(SERIAL_DEBUG_UART), (uint8_t*) p, size*count);
