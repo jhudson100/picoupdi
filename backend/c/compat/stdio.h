@@ -8,9 +8,9 @@ typedef struct FILE_ FILE;
 extern FILE* stdout;
 extern FILE* stderr;
 
-typedef void (*outputCallback)(char c);
+typedef void (*OutputCallback)(char c);
 
-void registerOutputCallback(outputCallback f);
+void registerOutputCallback(OutputCallback f);
 int fputs(const char* s, FILE* p);
 int fputc(int x, FILE* p);
 int puts(const char* x);

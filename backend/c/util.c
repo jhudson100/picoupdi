@@ -292,13 +292,15 @@ bool isSpaceCharacter(char c){
     return (c==' ' || c == '\t' || c == '\n' || c == '\r');
 }
 
+void outputCallback(char c){
+    uart_write_blocking(uart_get_instance(SERIAL_DEBUG_UART), (uint8_t*) p, size*count);
+}
 
 void initSerialDebugConsole(){
     gpio_set_function(SERIAL_DEBUG_TRANSMIT_GPIO, UART_FUNCSEL_NUM(SERIAL_DEBUG_UART,SERIAL_DEBUG_TRANSMIT_GPIO));
     gpio_set_function(SERIAL_DEBUG_RECV_GPIO, UART_FUNCSEL_NUM(SERIAL_DEBUG_UART,SERIAL_DEBUG_RECV_GPIO));
     uart_init(uart_get_instance(SERIAL_DEBUG_UART),115200);
     uart_set_format(uart_get_instance(SERIAL_DEBUG_UART),8,1,UART_PARITY_NONE);
-}
+    stdioRegisterOutputCallback(outputCallback);
 
-??SET CALLBACK
-    uart_write_blocking(uart_get_instance(SERIAL_DEBUG_UART), (uint8_t*) p, size*count);
+}

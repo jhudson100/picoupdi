@@ -5,7 +5,11 @@
 FILE* stdout = 0;
 FILE* stderr = 0;
 
-static outputCallback callback;
+static OutputCallback callback;
+
+void registerOutputCallback(OutputCallback f){
+    callback=f;
+}
 
 int fputs(const char* s, FILE* stream){
     if(callback){

@@ -30,7 +30,7 @@ int main(){
     set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,false);
 
     initSerialDebugConsole();
-
+    
     status_led_init();
 
     status_led_set_state(1);
