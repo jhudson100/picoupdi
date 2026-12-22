@@ -6,6 +6,7 @@ int strlen(const char* s){
     while(*s){
         size++;
         s++;
-    }
+    } 
     return size;
 }
+ 

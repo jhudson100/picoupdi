@@ -12,21 +12,40 @@
 
 static bool debugOutputEnabled=false;
 
+void OUTPUTBASE10(unsigned v){
+    if( v == 0 ){
+        fputs("0",stdout);
+        return;
+    }
+    char x[16];
+    int i=0;
+    while(v){
+        x[i] = '0' + v%10;
+        v /= 10;
+        i++;
+    }
+    i--;
+    while(i>=0){
+        fputc(x[i],stdout);
+        i--;
+    }
+}
+
 static void debugPrefix(){
     unsigned ms = to_ms_since_boot(get_absolute_time());
     unsigned ipart = ms/1000;
     unsigned fpart = ms % 1000;
-    char x[32];
-    sprintf(x,"DBG> [%d.%d] ",ipart,fpart);
-    for(int i=0;x[i];++i){
-        fputc(x[i],stdout);
-    }
+    fputs("DBG> [",stdout);
+    OUTPUTBASE10(ipart);
+    fputs(".",stdout);
+    OUTPUTBASE10(fpart);
+    fputs("] ",stdout);
 }
 
 void setDebuggingOutput(bool enabled){
     debugOutputEnabled=enabled;
-    if(enabled)
-        DEBUG("Debugging output enabled");
+    printf("setDebuggingOutput %d\n",enabled);
+    dbgprintf("Debugging output enabled\n");
 }
 
 void dbgprintf(const char* fmt, ...){
@@ -133,6 +152,15 @@ void DEBUGU32(const char* s, uint32_t v1){
     OUTU32(v1);
     debugOutputChar('\n');
 }
+void DEBUGCHAR(const char* s, char c){
+    if( !debugOutputEnabled)
+        return;
+    debugPrefix();
+    debugOutputString(s);
+    fputc(c,stdout);
+    debugOutputChar('\n');
+}
+
 void DEBUGU32U32(const char* s, uint32_t v1,uint32_t v2){
     if( !debugOutputEnabled)
         return;
@@ -261,15 +289,6 @@ bool copyString(char* dest, const char* src, unsigned maxlen)
     }
 }
 
-unsigned strlen(const char* s){
-    unsigned len=0;
-    while(*s){
-        len++;
-        s++;
-    }
-    return len;
-}
-
 bool stringsEqual(const char* s1, const char* s2){
     while(true){
         if(!*s1 && !*s2)
@@ -303,7 +322,13 @@ bool isSpaceCharacter(char c){
 }
 
 void outputCallback(char c){
+    static char prev=0;
+    if( c == '\n' && prev != '\r'){
+        char r = '\r';
+        uart_write_blocking(SERIAL_DEBUG_UART, (uint8_t*) &r, 1);
+    }
     uart_write_blocking(SERIAL_DEBUG_UART, (uint8_t*) &c, 1);
+    prev=c;
 }
 
 void initSerialDebugConsole(){

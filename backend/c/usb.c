@@ -388,7 +388,6 @@ void outputString(const char* s){
 char readChar(){
     char c;
     while( !ringBufferTake(&asyncContext,&fromHostToUpdi,&c)){
-
     }
     return c;
 }

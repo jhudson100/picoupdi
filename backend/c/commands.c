@@ -74,14 +74,23 @@ char* nextToken(char* toScan){
 //including null byte. If newline is not encountered
 //before buffer is exhausted, return false.
 bool readLine(char* p, unsigned maxLength){
+    char* op = p;
     while(1){
         if( maxLength == 0 )
             return false;
 
+        dbgprintf("readChar()\n");
+
         char c = readChar();
 
-        if( c == '\r' || c == '\n' ){
+        dbgprintf("readLine: Got %c\n",c);
+
+        if( c == '\r' ){
+            //ignore
+            dbgprintf("ignore \\r\n");
+        } else if( c == '\n' ){
             *p='\0';
+            dbgprintf("returning true, %s\n",op);
             return true;
         } else {
             *p = c;
@@ -542,18 +551,30 @@ void processLine()
 {
     static char line[MAX_LINE_LENGTH];
 
-    if(!readLine(line,MAX_LINE_LENGTH)){
+    dbgprintf("readline()...\n");
+    bool ok = readLine(line,MAX_LINE_LENGTH);
+    dbgprintf("readline() gave %d\n",ok);
+
+    if(!ok){
+        dbgprintf("Line is too long\n");
         ProtocolError("Line is too long",0);
         return;
     }
 
+    dbgprintf("ok line\n");
+    for(int i=0;line[i];++i){
+        dbgprintf("%d %c\n",i,line[i]);
+    }
     dbgprintf("Got line: %s\n",line);
 
     char* action = nextToken(line);
     if(!action){
+        dbgprintf("Bad action\n");
         ProtocolError("Bad action",0);
         return;
     }
+
+    dbgprintf("Action: %s\n",action);
 
     #define ELSEIF( tok )                                              \
         else if( stringsEqual( #tok, action ) ) { CMD_ ## tok (); }     \
@@ -583,6 +604,7 @@ void processLine()
         ProtocolError("Bad command",0);
         return;
     }
+    dbgprintf("Command processed\n");
 }
 
 void commandLoop(){

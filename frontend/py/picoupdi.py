@@ -183,124 +183,106 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
 
     startTime = time.time()
     with open(filename,"rb") as fp:
-        fp.seek(0,2)
-        fsize = fp.tell() - sourceSkip
-        if fsize < 0:
-            fsize = 0
         fp.seek(sourceSkip)
+        dataFromFile = fp.read( sizeLimit )
 
-        while True:
-            debug("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
-            numRead = fp.tell() - sourceSkip
+    pageSize = chip.getFlashPageSize()
 
-            if numRead >= sizeLimit:
-                print("Reached size limit; stopping")
-                break
+    numWritten=0
+    numVerified=0
 
-            if skipUnchanged:
-                if chipHasBeenErased:
-                    #we know flash is all 0xff's
-                    debug("Chip was erased; assuming flash is all 0xff")
-                    currentFlash = bytearray([0xff]*chip.getFlashPageSize())
-                else:
-                    debug("Getting current flash")
-                    currentFlash = streamRead( avrLink,
-                        chip.getFlashPageSize(),
-                        destinationOffset + numRead
-                    )
+    for dataOffset in range(0,len(dataFromFile),pageSize):
+
+        dataToWrite=dataFromFile[dataOffset:dataOffset+pageSize]
+        targetAddress = destinationOffset + dataOffset
+        assert targetAddress % pageSize == 0
+
+        if skipUnchanged:
+            if chipHasBeenErased:
+                #we know flash is all 0xff's
+                currentFlash = bytearray([0xff]*pageSize)
             else:
-                currentFlash = bytearray()
+                tmp = min([pageSize, len(dataToWrite)])
+                currentFlash = streamRead( avrLink,
+                    tmp,
+                    destinationOffset + dataOffset
+                )
+            changed = (currentFlash == dataToWrite)
 
+        else:
+            #treat it as always changed
+            changed=True
 
-            originalFileData=readCompletely( fp, chip.getFlashPageSize(), sourceSkip + sizeLimit )
+        if not changed:
+            extraText = "[Unchanged]"
+        else:
+            #if chip has >32KB of flash, we must map the section we want to write
+            #into the chip's writeable window of addresses. This will give us a different
+            #destination address than the physical address.
+            addrToWrite = chip.mapFlashAddress( avrLink, targetAddress )
 
-            if len(originalFileData) == 0:
-                #no more data to read
-                break
-
-            targetAddress = destinationOffset + numRead
-            assert targetAddress % chip.getFlashPageSize() == 0
-            assert len(originalFileData) <= chip.getFlashPageSize()
-
-            if skipUnchanged and currentFlash[:len(originalFileData)] == originalFileData:
-                changed="[Unchanged]"
+            #strange issue with AVR64DBxx: Writing close to RAM address 0xffff
+            #(which is either flash address 0x7fff or 32K+0x7fff)
+            #causes NVM controller to start giving back bogus values
+            #from then on for address and status registers.
+            # Workaround: stop early and use STS to do the last few bytes
+            RED_ZONE_START = 0xfffc
+            numInRedZone = addrToWrite + len(dataToWrite) - RED_ZONE_START
+            if numInRedZone > 0:
+                doNow = dataToWrite[:-numInRedZone]
+                doLater = dataToWrite[-numInRedZone:]
             else:
+                doNow = dataToWrite
+                doLater = bytes()
 
-                #if chip has >32KB of flash, we must map the section we want to write
-                #into the chip's writeable window of addresses. This will give us a different
-                #destination address than the physical address.
-                addrToWrite = chip.mapFlashAddress( avrLink, targetAddress )
+            chip.beginFlashPage(avrLink,eraseBeforeWrite,targetAddress)
 
-                debug("send_file: sendBlock will ST to",hex(addrToWrite),"...",hex(addrToWrite+len(originalFileData)-1))
+            st=time.time_ns()
 
-                #strange issue with AVR64DBxx: Writing close to RAM address 0xffff
-                #(which is either flash address 0x7fff or 32K+0x7fff)
-                #causes NVM controller to start giving back bogus values
-                #from then on for address and status registers.
-                # Workaround: stop early and use STS to do the last few bytes
-                RED_ZONE_START = 0xfffc
-                numInRedZone = addrToWrite + len(originalFileData) - RED_ZONE_START
-                if numInRedZone > 0:
-                    debug("WILL DO SOME LATER")
-                    doLater = originalFileData[-numInRedZone:]
-                    fileData = originalFileData[:-numInRedZone]
+            #a page might be > 256 bytes, so we
+            #write 256 bytes at a time. We already limited
+            #the size be at most one page.
+            for i in range(0,len(doNow),256):
+                avrLink.ST(UpdiLink.PTR_ITSELF, UpdiLink.SIZE_WORD, addrToWrite+i )
+                avrLink.ST_REPEAT(doNow[i:i+256])
+
+            for dl in range(len(doLater)):
+                val = doLater[dl]
+                debug(f"STS 0x{doLater[dl]} to 0x{RED_ZONE_START+dl:x}")
+                avrLink.STS(RED_ZONE_START+dl, doLater[dl])
+
+            chip.endFlashPage(avrLink,eraseBeforeWrite)
+
+            numWritten += len(dataToWrite)
+            debug("send_file: endPage done")
+
+            extraText="[Wrote]"
+
+            printProgress(multilineOutputFormat, numWritten+numVerified, 2*len(dataFromFile), extraText )
+
+
+            if verify:
+                readbackData = streamRead(avrLink, len(dataToWrite), targetAddress)
+                if readbackData != dataToWrite:
+                    for e in range(len(dataToWrite)):
+                        if readbackData[e] != dataToWrite[e]:
+                            error(f"At target address 0x{targetAddress+e:x}: Data does not match: Read back 0x{readbackData[e]:02x} but expected 0x{dataToWrite[e]:02x}")
+                            assert 0
                 else:
-                    doLater = bytearray()
-                    fileData = originalFileData
+                    debug("verify: Data matches")
+                    extraText="[Verified]"
+            else:
+                debug("Not verifying")
+                extraText=""
 
-                chip.beginFlashPage(avrLink,eraseBeforeWrite,targetAddress)
+            numVerified += len(dataToWrite)
+            #end if verify
+        #end if changed
 
-                st=time.time_ns()
+        printProgress(multilineOutputFormat, numWritten+numVerified, 2*len(dataFromFile), extraText )
 
-                USE_REMOTE_VERIFY=False
-
-                #a page might be > 256 bytes, so we
-                #write 256 bytes at a time. We already limited
-                #the size of fileData to be at most one page.
-                for i in range(0,len(fileData),256):
-                    if 0:
-                        avrLink.REP_ST( addrToWrite+i, fileData[i:i+256] )
-                        profiling.count("sendFile:REP_ST",time.time_ns()-st)
-                    elif not USE_REMOTE_VERIFY:
-                        avrLink.ST(UpdiLink.PTR_ITSELF, UpdiLink.SIZE_WORD, addrToWrite+i )
-                        profiling.count("sendFile:ST",time.time_ns()-st)
-                        avrLink.ST_REPEAT(fileData[i:i+256])
-                        profiling.count("sendFile:ST_REPEAT+ST",time.time_ns()-st)
-                    elif USE_REMOTE_VERIFY:
-                        assert 0
-                        avrLink.ST_RV(addrToWrite+i,verify,fileData[i:i+256])
-                    else:
-                        avrLink.STS_REPEAT(addrToWrite+i,fileData[i:i+256])
-
-                for dl in range(len(doLater)):
-                    val = doLater[dl]
-                    debug(f"STS 0x{doLater[dl]} to 0x{RED_ZONE_START+dl:x}")
-                    avrLink.STS(RED_ZONE_START+dl, doLater[dl])
-
-                chip.endFlashPage(avrLink,eraseBeforeWrite)
-
-                numWritten += len(fileData)
-                debug("send_file: endPage done")
-
-                if verify and not USE_REMOTE_VERIFY:
-                    readbackData = streamRead(avrLink, len(originalFileData), targetAddress)
-                    if readbackData != originalFileData:
-                        ok=True
-                        for e in range(len(originalFileData)):
-                            if readbackData[e] != originalFileData[e]:
-                                error(f"At target address 0x{targetAddress+e:x}: Data does not match: Read back 0x{readbackData[e]:02x} but expected 0x{originalFileData[e]:02x}")
-                    else:
-                        debug("verify: Data matches")
-                        changed="[Verified]"
-                else:
-                    debug("Not verifying")
-                    changed=""
-
-            printProgress(multilineOutputFormat, fp.tell(), fsize, changed )
-
-
-        if not multilineOutputFormat:
-            print()
+    if not multilineOutputFormat:
+        print()
 
 
     chip.finishFlashWrite(avrLink)

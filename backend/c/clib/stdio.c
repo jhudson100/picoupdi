@@ -48,21 +48,22 @@ void fflush(FILE* stream){
 
 #define STB_SPRINTF_IMPLEMENTATION
 #define STB_SPRINTF_NOFLOAT
-#define STB_SPRINTF_MIN 32
+#define STB_SPRINTF_MIN 4
+#define STB_SPRINTF_NOUNALIGNED 1
 #include "ext/stb_sprintf.h"
 
+static char vbuff[STB_SPRINTF_MIN];
+
 char* vcallback(const char* buf, void* p, int len){
-    const char* bo = buf;
     if(callback){
         while(len>0){
             callback(*buf++);
             len--;
         }
     }
-    return (char*) bo;
+    return (char*) vbuff;
 }
 
 int vfprintf(FILE* fp, const char* fmt, va_list ap){
-    static char vbuff[STB_SPRINTF_MIN];
     return stbsp_vsprintfcb(vcallback, 0, vbuff, fmt, ap);
 }
