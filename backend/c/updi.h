@@ -1,3 +1,7 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
+
 #pragma once
 
 #include "util.h"
@@ -20,7 +24,7 @@ bool ST(PointerType ptrType, DataSize dataSize, uint32_t data) __attribute__((wa
 bool LD(PointerType ptrType, DataSize dataSize, uint32_t* data) __attribute__((warn_unused_result));
 bool LDCS(uint8_t addr, uint8_t* v) __attribute__((warn_unused_result));
 bool STCS(uint8_t addr,uint8_t data) __attribute__((warn_unused_result));
-bool enableUpdi(unsigned gpioNumber, unsigned bitRate, unsigned updiTimeout) __attribute__((warn_unused_result));
+bool enableUpdi(unsigned gpioNumber, unsigned bitRate, unsigned updiTimeout, unsigned delayMicroseconds) __attribute__((warn_unused_result));
 bool ST_REPEAT(uint8_t* data, uint8_t lengthMinusOne) __attribute__((warn_unused_result));
 bool LD_REPEAT(uint8_t* data, uint8_t lengthMinusOne) __attribute__((warn_unused_result));
 bool LD_REPEAT_VERIFY(uint8_t* data, uint8_t lengthMinusOne, uint8_t* badValue, uint16_t* badIndex) __attribute__((warn_unused_result));

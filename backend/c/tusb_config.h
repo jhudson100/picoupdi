@@ -1,3 +1,6 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
 #pragma once
 
 //this file (by name) is used by the SDK to configure tinyusb

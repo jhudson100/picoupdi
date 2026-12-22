@@ -1,3 +1,6 @@
+; Copyright (c) 2026 J Hudson
+; See the LICENSE file for more information.
+
 
 ;Send LSB first
 ;Each bit takes 16 ticks of PIO clock

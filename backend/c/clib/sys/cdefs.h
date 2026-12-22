@@ -1,5 +1,8 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
 #pragma once
-#define __unused
+#define __unused __attribute__((unused))
 #define __always_inline __attribute__((always_inline)) inline
 #define __printflike(x,y)
 #define __CONCAT_xxxx(a,b) a ## b

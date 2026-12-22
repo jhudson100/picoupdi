@@ -1,3 +1,7 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
+
 #include "util.h"
 #include <stdio.h>
 #include "conf.h"
@@ -10,8 +14,13 @@ static bool debugOutputEnabled=false;
 
 static void debugPrefix(){
     unsigned ms = to_ms_since_boot(get_absolute_time());
-    dbgprintf("DBG> [%.2f] ",ms/1000.0);
-    debugOutputString("DBG>");
+    unsigned ipart = ms/1000;
+    unsigned fpart = ms % 1000;
+    char x[32];
+    sprintf(x,"DBG> [%d.%d] ",ipart,fpart);
+    for(int i=0;x[i];++i){
+        fputc(x[i],stdout);
+    }
 }
 
 void setDebuggingOutput(bool enabled){
@@ -281,7 +290,8 @@ uint32_t stringToUnsigned(const char* s){
     while(true){
         if( *s >= '0' && *s <= '9' ){
             v *= 10;
-            v += *s + '0';
+            v += *s - '0';
+            s++;
         } else {
             return v;
         }
@@ -293,14 +303,19 @@ bool isSpaceCharacter(char c){
 }
 
 void outputCallback(char c){
-    uart_write_blocking(uart_get_instance(SERIAL_DEBUG_UART), (uint8_t*) p, size*count);
+    uart_write_blocking(SERIAL_DEBUG_UART, (uint8_t*) &c, 1);
 }
 
 void initSerialDebugConsole(){
-    gpio_set_function(SERIAL_DEBUG_TRANSMIT_GPIO, UART_FUNCSEL_NUM(SERIAL_DEBUG_UART,SERIAL_DEBUG_TRANSMIT_GPIO));
-    gpio_set_function(SERIAL_DEBUG_RECV_GPIO, UART_FUNCSEL_NUM(SERIAL_DEBUG_UART,SERIAL_DEBUG_RECV_GPIO));
-    uart_init(uart_get_instance(SERIAL_DEBUG_UART),115200);
-    uart_set_format(uart_get_instance(SERIAL_DEBUG_UART),8,1,UART_PARITY_NONE);
-    stdioRegisterOutputCallback(outputCallback);
+    gpio_set_function(SERIAL_DEBUG_TRANSMIT_GPIO, GPIO_FUNC_UART);
+    gpio_set_function(SERIAL_DEBUG_RECV_GPIO, GPIO_FUNC_UART);
 
+    uart_init(SERIAL_DEBUG_UART,115200);
+    uart_set_format(SERIAL_DEBUG_UART,8,1,UART_PARITY_NONE);
+
+    uart_write_blocking(SERIAL_DEBUG_UART,(uint8_t*)"PICO ",5);
+    uart_puts(SERIAL_DEBUG_UART, "UPDI ");
+ 
+    stdioRegisterOutputCallback(outputCallback);
+    fputs("DEBUG CONSOLE\n",stdout);
 }

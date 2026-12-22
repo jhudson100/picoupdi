@@ -1,3 +1,7 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
+
 #include "tusb.h"
 #include <stdint.h>
 #include "pico/unique_id.h"

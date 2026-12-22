@@ -285,6 +285,8 @@ class UpdiLink:
             try:
                 R = json.loads(toDecode)
             except json.decoder.JSONDecodeError as e:
+                print("-"*20)
+                print("json decode error")
                 print("RESP: ->"+resp+"<-")
                 raise
             if not R["ok"]:

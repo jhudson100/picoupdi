@@ -1,11 +1,10 @@
-// tud_cdc_n_notify?
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
 
 
 #include "tusb.h"
-// #include "pico/stdio.h"
-// #include "pico/stdio/driver.h"
 #include "pico/async_context_threadsafe_background.h"
-// #include "hardware/uart.h"
 #include "hardware/gpio.h"
 #include "pico/status_led.h"
 
@@ -53,7 +52,7 @@ void sendAsMuchDataFromRingBufferToUartAsPossible(bool lock){
         char c;
         bool took = ringBufferTake( lock ? &asyncContext : NULL, &fromHostToMon, &c );
         if(took){
-            uart_write_blocking(SERIAL_MONITOR_UART, &c, 1);
+            uart_write_blocking(SERIAL_MONITOR_UART, (uint8_t*) &c, 1);
         } else {
             break;
         }

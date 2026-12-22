@@ -1,3 +1,7 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
+
 #pragma once
 
 
@@ -6,7 +10,7 @@
 #define BACKEND_VERSION 0x2658
 
 //UART for serial debug console
-#define SERIAL_DEBUG_UART 0
+#define SERIAL_DEBUG_UART uart0
 #define SERIAL_DEBUG_TRANSMIT_GPIO 0
 #define SERIAL_DEBUG_RECV_GPIO 1
 

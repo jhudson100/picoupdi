@@ -1,3 +1,6 @@
+# Copyright (c) 2026 J Hudson
+# See the LICENSE file for more information.
+
 def pwm(f_pwm):
     clk_sys = 100_000_000
     maxwrap=65535

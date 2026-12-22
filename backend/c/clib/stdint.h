@@ -1,3 +1,6 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
 #pragma once
 // #include "sys/cdefs.h"
 typedef unsigned uint32_t;

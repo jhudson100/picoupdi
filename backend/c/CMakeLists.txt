@@ -1,8 +1,11 @@
+# Copyright (c) 2026 J Hudson
+# See the LICENSE file for more information.
+
+
 cmake_minimum_required(VERSION 3.13)
 
 add_compile_options(
-        -isystem ${CMAKE_SOURCE_DIR}/compat 
-        -I ${CMAKE_SOURCE_DIR}/compat
+    -I ${CMAKE_SOURCE_DIR}/clib
 )
 
 add_link_options(-nostdlib)
@@ -19,27 +22,19 @@ add_executable(picoupdi
     main.c
     report.c
     scratchspace.c
-    serial.c
     updi.c
     util.c
     pio.c
     usb.c
     usb_descriptors.c
     commands.c
-    compat/stdio.c
-    compat/sys/cdefs.c
+    clib/stdio.c
+    clib/sys/cdefs.c
 )
 
-pico_set_float_implementation(picoupdi none)
-pico_set_double_implementation(picoupdi none)
-
-#target_compile_options( picoupdi PRIVATE
-#    -nostdinc
-#)
-
-#target_link_options( picoupdi PRIVATE
-#    -nostdlib
-#)
+#pico_set_float_implementation(picoupdi none)
+#pico_set_double_implementation(picoupdi none)
+ 
 
 target_link_libraries(
     picoupdi
@@ -65,8 +60,14 @@ target_include_directories(
     PRIVATE ${CMAKE_CURRENT_LIST_DIR}
 )
 
-#target_compile_options( picoupdi PRIVATE
-#    -include compat/sys/finline.h
+target_compile_options( picoupdi PRIVATE
+    -Wall
+)
+
+#disable check for division by zero
+#target_compile_definitions( picoupdi PRIVATE
+#    PICO_DIVIDER_CALL_IDIV0=0
+#    PICO_DIVIDER_CALL_LDIV0=0
 #)
 
 #generate pio files
@@ -76,7 +77,7 @@ pico_generate_pio_header(picoupdi ${CMAKE_CURRENT_LIST_DIR}/sendReceive.pio)
 pico_enable_stdio_usb(picoupdi 0)
 
 #1=enable serial over uart pins
-pico_enable_stdio_uart(picoupdi 1)
+pico_enable_stdio_uart(picoupdi 0)
 
 #this creates the map, bin, hex, and uf2 files
 pico_add_extra_outputs(picoupdi)

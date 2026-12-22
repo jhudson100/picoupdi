@@ -1,3 +1,6 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
 #include "hardware/pio.h"
 #include "util.h"
 #include "sendReceive.pio.h"
@@ -7,8 +10,6 @@
 #include "hardware/dma.h"
 #include "try.h"
 
-static const int T_STATE_MACHINE ;
-static const int R_STATE_MACHINE ;
 static PIO pioT = pio0;
 static PIO pioR = pio1;
 static uint stateMachineT=0xffffffff;
@@ -242,14 +243,19 @@ bool __attribute__((warn_unused_result)) pioPut(uint32_t v) {
 
 bool __attribute__((warn_unused_result)) pioGet(uint32_t* value, unsigned timeoutMS)  {
     absolute_time_t deadline = make_timeout_time_ms(timeoutMS);
+
     unsigned tcount=0;
 
     while(true){
+
+        //tcount = how many transactions have completed so far
         tcount =  RECV_BUFFER_SIZE_WORDS - dma_channel_hw_addr(dmaChannel)->transfer_count;
+
         if( recvBufferNextToTake < tcount ){
             break;
         }
         if( time_reached(deadline) ){
+            dbgprintf("pioGet: timeout: Reached deadline with no dma transfers\n");
             return false;
         }
     }

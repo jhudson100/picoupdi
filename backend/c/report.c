@@ -1,3 +1,6 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
 //routines for reporting success or failure
 
 #include <stdint.h>
@@ -52,18 +55,6 @@ void responseInt(const char* key, uint32_t value){
     char buff[10];      //4 billion = 10 characters with trailing null.
     unsignedToString(value,buff,sizeof(buff));
     outputString(buff);
-
-}
-
-#define STRINGIFY(i) #i
-void responseSint(const char* key, int32_t value){
-    outputString(", \"");
-    outputString(key);
-    outputString("\": ");
-    char buff[11];      //4 billion = 10 characters with trailing null.
-    intToString(value, buff, sizeof(buff));
-    outputString(buff);
-
 }
 
 static bool listHasData;
@@ -122,19 +113,11 @@ void success1(const char* key, uint32_t value){
 
 }
 
-void success1s(const char* key, int32_t value){
-    responseStart(true);
-    responseSint(key,value);
-    responseEnd();
-
-}
-
 void success2(const char* key1, uint32_t value1, const char* key2, uint32_t value2){
     responseStart(true);
     responseInt(key1,value1);
     responseInt(key2,value2);
     responseEnd();
-
 }
 
 

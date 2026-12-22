@@ -1,6 +1,8 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
 
 
-//The backend to handle low-level communication
+
 
 // #include <stdio.h>
 // #include <stdlib.h>
@@ -24,23 +26,16 @@
 
 
 int main(){
+    
+    status_led_init();
 
     //set system clock to 100MHz
     //false=don't halt if we can't get there exactly
     set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,false);
 
+    stdio_init_all();
     initSerialDebugConsole();
     
-    status_led_init();
-
-    status_led_set_state(1);
-    delay_ms(250);  //bootup LED time
-    status_led_set_state(0);
-
-
-    fputs("PICO UPDI DEBUG CONSOLE\n",stdout);
-    DEBUG("DEBUG MODE ACTIVE");
-
     initUSB();
 
     commandLoop();

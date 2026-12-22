@@ -1,3 +1,7 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -7,6 +11,7 @@
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "hardware/pwm.h"
+#include "pico/status_led.h"
 
 #include "report.h"
 #include "scratchspace.h"
@@ -154,6 +159,7 @@ void CMD_LD(){
 }
 
 void CMD_STS(){
+    dbgprintf("-------------------------STS\n");
     char* p = nextToken(0);
     if(!p){
         ProtocolError("No addr",0);
@@ -166,6 +172,7 @@ void CMD_STS(){
         return;
     }
     uint8_t value = stringToUnsigned(p);
+
     if(!STS(addr,value))
         return;
     success0();
@@ -218,7 +225,7 @@ void CMD_VERSION(){
 }
 
 void CMD_CONNECT_UPDI(){
-    DEBUG("CONNECTUPDI");
+    DEBUG("CONNECT_UPDI");
     //CONNECT_UPDI gpio bitrate updiTimeoutMs sendDelay
     char* p = nextToken(0);
     if(!p){
@@ -247,11 +254,7 @@ void CMD_CONNECT_UPDI(){
     }
     uint32_t delaymicroseconds = stringToUnsigned(p);
 
-    updiSetBackToBackDelay(delaymicroseconds);
-
-    DEBUG("ENABLEUPDI");
-   
-    if( enableUpdi(gpio,bitRate,updiTimeout) )
+    if( enableUpdi(gpio,bitRate,updiTimeout,delaymicroseconds) )
         success1("already_connected",0);
     else
         InternalError("Could not enable updi",0);
@@ -379,8 +382,9 @@ bool CMD_LDS(){
         return false;
     }
     uint32_t addr = stringToUnsigned(p);
-    int8_t v;
+    uint8_t v;
     TRY(LDS(addr,&v));
+    dbgprintf("LDS(0x%x) gives back: 0x%x = %d\n",addr,v,v);
     success1( "value", v);
     return true;
 }
@@ -525,11 +529,11 @@ bool CMD_PWM(){
         //start it
         pwm_init( slice, &conf, true );
 
-        float actualFreq = F_CPU * 1.0f / ((wrap+1)*divider);
-        //report error to two decimal places
-        int error = (int)(10000 * (actualFreq-freq)/freq);
-
-        success1s("deviation",error);
+        
+        uint64_t actualFreq = F_CPU * 1000 / ((wrap+1)*divider);
+        uint32_t ipart = actualFreq/1000;
+        uint32_t fpart = actualFreq%1000;
+        success2("ipart",ipart,"fpart",fpart);
     }
     return true;
 }
@@ -538,21 +542,18 @@ void processLine()
 {
     static char line[MAX_LINE_LENGTH];
 
-
     if(!readLine(line,MAX_LINE_LENGTH)){
         ProtocolError("Line is too long",0);
         return;
     }
 
-    DEBUGSTR("GOT LINE:",line);
+    dbgprintf("Got line: %s\n",line);
 
     char* action = nextToken(line);
     if(!action){
         ProtocolError("Bad action",0);
         return;
     }
-
-    DEBUGSTR("Action is ",action);
 
     #define ELSEIF( tok )                                              \
         else if( stringsEqual( #tok, action ) ) { CMD_ ## tok (); }     \
@@ -562,7 +563,6 @@ void processLine()
     }
     ELSEIF( ST_REPEAT )
     ELSEIF( LD_REPEAT )
-    // ELSEIF( ST_RV )
     ELSEIF( LDS )
     ELSEIF( STS )
     ELSEIF( STS_M )
@@ -576,12 +576,9 @@ void processLine()
     ELSEIF( BREAK )
     ELSEIF( KEY )
     ELSEIF( SIB )
-    // ELSEIF( TIMEOUT )
     ELSEIF( SERIAL )
     ELSEIF( PWM )
     ELSEIF( DEBUG )
-    // ELSEIF( UPDISPEED )
-    // ELSEIF( GPIO )
     else {
         ProtocolError("Bad command",0);
         return;
@@ -589,6 +586,13 @@ void processLine()
 }
 
 void commandLoop(){
+
+    fputs("Entering command loop\n",stdout);
+
+    status_led_set_state(1);
+    delay_ms(250);  //bootup LED time
+    status_led_set_state(0);
+
     while(1){
         outputString("\r\n@@>");
         processLine();

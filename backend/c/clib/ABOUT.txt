@@ -1,0 +1,1 @@
+C library shims to allow building without having a C library installed.

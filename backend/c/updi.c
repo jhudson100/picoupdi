@@ -1,3 +1,6 @@
+// Copyright (c) 2026 J Hudson
+// See the LICENSE file for more information.
+
 #include "conf.h"
 #include "updi.h"
 #include "util.h"
@@ -27,7 +30,7 @@ bool __attribute__((warn_unused_result)) sendBreak() {
     delay_ms(25);   //hold line in break for 25ms
     TRY(pioPut12(0));  //value is irrelevant
     delay_ms(25);  //wait until break has cleared
-    pioNewTransaction();    //clear receive buffers
+    TRY(pioNewTransaction());    //clear receive buffers
     return true;
 }
 
@@ -54,7 +57,7 @@ static __attribute__((warn_unused_result))
 bool sendSync(){
     //Send a sync byte
     DEBUG("sync");
-    pioNewTransaction();
+    TRY(pioNewTransaction());
     TRY(sendByte(0x55));
     return true;
 }
@@ -73,7 +76,7 @@ void setReceiveTimeout(uint16_t msec){
 static __attribute__((warn_unused_result)) 
 bool recvByte(uint8_t* ch) {
 
-    // DEBUG("recvByte()");
+    DEBUG("recvByte()");
 
     status_led_set_state(true);
     uint32_t sdata;
@@ -176,11 +179,13 @@ LD(PointerType ptrType, DataSize dataSize, uint32_t* v)  {
 bool __attribute__((warn_unused_result))
 ST(PointerType ptrType, DataSize dataSize, uint32_t data) {
 
+    dbgprintf("ST(%d %d 0x%x)",ptrType,dataSize,data);
+
     //Store to memory location.
     //If data is two or three bytes, send lsByte first
-    TRY(!sendSync());
+    TRY(sendSync());
     uint8_t cmd = 0b0110'0000 | (ptrType<<2) | (dataSize) ;
-    TRY(!sendByte(cmd));
+    TRY(sendByte(cmd));
 
     //dataSize is 00 (for one byte), 01 (for two bytes), or 10 (for three bytes)
     //Thus, we add one for the loop count
@@ -228,7 +233,13 @@ REPEAT_1(uint8_t count){
 }
 
 bool __attribute__((warn_unused_result))
-enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
+enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout,unsigned delayMicroseconds){
+
+    dbgprintf("enableUpdi: gpio=%d bitrate=%d timeout=%d delay=%d\n",
+        gpioNumber,bitRate,updiTimeout,delayMicroseconds);
+
+    updiSetBackToBackDelay(delayMicroseconds);
+
     //initialize updi system for communication
     setReceiveTimeout(updiTimeout);
 
@@ -254,7 +265,7 @@ enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     //must not send before 200us
     delay_us(500);  //avr requires us to wait at least 200us
 
-    pioNewTransaction();
+    TRY(pioNewTransaction());
 
     //parity=0
     TRY(pioPut(0x055));
@@ -265,7 +276,7 @@ enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout){
     //send break in case AVR was stuck before
     TRY(sendBreak());
 
-    pioNewTransaction();
+    TRY(pioNewTransaction());
 
     return true;
  
@@ -433,12 +444,13 @@ bool __attribute__((warn_unused_result)) SIB(uint8_t sib[16]) {
     for(uint8_t i=0;i<16;++i){
         TRY(recvByte(&(sib[i])));
     }
-
-
+    return true;
 }
 
 bool __attribute__((warn_unused_result)) 
 STS(uint32_t addr, uint8_t value) {
+
+    dbgprintf("STS 0x%x , 0x%x", addr, value);
 
     TRY(sendSync());
     //~ if( addr < 256 ){
@@ -466,13 +478,13 @@ STS(uint32_t addr, uint8_t value) {
         TRY(sendByte(value));
         TRY(waitAck());
     }
-
+    return true;
 }
 
 bool __attribute__((warn_unused_result))
 LDS(uint32_t addr, uint8_t* v) {
 
-    sendSync();
+    TRY(sendSync());
     //~ if( addr < 256 ){
         //~ sendByte(0b0000'0000);
         //~ sendByte(addr&0xff);
