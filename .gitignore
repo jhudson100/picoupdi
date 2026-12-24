@@ -219,3 +219,6 @@ __marimo__/
 
 #pyz archives
 *.pyz
+
+#uf2 files
+*.uf2

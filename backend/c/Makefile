@@ -12,14 +12,28 @@ DEBUG_ADAPTER_SERIAL=-c "adapter serial $(RP_DEBUG_PROBE_SERIAL)"
 #uncomment to build in debug mode
 #DEBUG=-DCMAKE_BUILD_TYPE=Debug
 
-all:
-	cd build && env PICO_SDK_PATH=$(SDK) make
+.PHONY: all
+.PHONY: build
+.PHONY: build-w
+.PHONY: dist
+.PHONY: conf
+.PHONY: conf-w
+
+
+all: build
+
+build:
+	cd build && env PICO_SDK_PATH=$(SDK) CYW43=  make
+
+build-w:
+	cd build-w && env PICO_SDK_PATH=$(SDK) CYW43=pico_cyw43_arch_none make
 
 dist: clean
 	$(MAKE) conf
-	cd build && env PICO_SDK_PATH=$(SDK) make
+	$(MAKE) build
 	$(MAKE) conf-w
-	cd build-w && env PICO_SDK_PATH=$(SDK) make
+	$(MAKE) build-w
+
 	mv build/picoupdi.uf2 ../
 	mv build-w/picoupdi.uf2 ../picoupdi-w.uf2
 
