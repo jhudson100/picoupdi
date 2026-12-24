@@ -1,5 +1,9 @@
 #!/usr/bin/env python
 
+# Copyright (c) 2026 J Hudson
+# See the LICENSE file for more information.
+
+
 # pip install --user --upgrade pyserial
 
 # python3 avrupdi.py write test.bin

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 J Hudson
+# See the LICENSE file for more information.
+
 
 debugTimes : dict[str,int] ={
     # ~ "writeCommandToNVMController":0,

@@ -1,5 +1,8 @@
 #type:ignore
 
+# Copyright (c) 2026 J Hudson
+# See the LICENSE file for more information.
+
 import machine
 import time
 import gc

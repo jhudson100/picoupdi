@@ -1,3 +1,6 @@
+# Copyright (c) 2026 J Hudson
+# See the LICENSE file for more information.
+
 
 import serial                       #type: ignore
 import serial.tools.list_ports      #type: ignore
