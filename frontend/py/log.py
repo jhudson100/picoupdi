@@ -10,6 +10,9 @@ def setDebugEnable(b:bool) -> None:
     global DEBUG
     DEBUG = b
 
+def getDebugEnable() -> bool:
+    return DEBUG
+
 def debug(*args: Any) -> None:
     if DEBUG:
         now = time.time()

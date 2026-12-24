@@ -263,7 +263,10 @@ class UpdiLink:
         cmd = f"WAVE {freq}"
         J = self._sendCommand(cmd)
         a=J["actual"]
-        print(f"Outputting wave: {a:_}Hz")
+        if a == 0:
+            print("Waveform output stopped")
+        else:
+            print(f"Actual wave frequency: {a:_}Hz")
 
     def requestResetAndDisconnect(self) -> None:
         if not self.connected:
@@ -282,7 +285,6 @@ class UpdiLink:
                 pass
             else:
                 if not self.connected:
-                    print("CONNECT FOR",cmd)
                     self.connectToUPDI()
 
             debug("--------------------top of sendCommand:",cmd)

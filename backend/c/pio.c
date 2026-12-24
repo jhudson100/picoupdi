@@ -71,8 +71,10 @@ bool startWaveformPio(unsigned freq, unsigned* actualFreq){
     pio_sm_set_enabled(pioW,stateMachineW,0);
     pio_sm_set_pindirs_with_mask(pioW,stateMachineW,(0<<WAVE_GPIO),(1<<WAVE_GPIO));
     gpio_set_dir(WAVE_GPIO,false);  //make it input
-    if(freq == 0 )
+    if(freq == 0 ){
+        *actualFreq=0;
         return true;
+    }
 
     //freq = F_CPU / divisor
     // divisor = F_CPU / freq

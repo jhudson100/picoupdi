@@ -35,7 +35,7 @@ add_executable(picoupdi
 
 #pico_set_float_implementation(picoupdi none)
 #pico_set_double_implementation(picoupdi none)
- 
+
 
 target_link_libraries(
     picoupdi
@@ -53,6 +53,7 @@ target_link_libraries(
     pico_base
     pico_printf
     pico_stdio_uart
+    $ENV{CYW43}
 )
 
 #ensure tinyusb can find our config files

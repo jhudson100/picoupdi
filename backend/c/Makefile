@@ -15,12 +15,21 @@ DEBUG_ADAPTER_SERIAL=-c "adapter serial $(RP_DEBUG_PROBE_SERIAL)"
 all:
 	cd build && env PICO_SDK_PATH=$(SDK) make
 
+dist: clean
+	$(MAKE) conf
+	cd build && env PICO_SDK_PATH=$(SDK) make
+	$(MAKE) conf-w
+	cd build-w && env PICO_SDK_PATH=$(SDK) make
+	mv build/picoupdi.uf2 ../
+	mv build-w/picoupdi.uf2 ../picoupdi-w.uf2
+
 conf:
 	mkdir -p build
-	env PICO_SDK_PATH=$(SDK) cmake $(DEBUG) -S . -B build
+	env PICO_SDK_PATH=$(SDK) CYW43= cmake $(DEBUG) -S . -B build
 
-debug:
-	python doDebug.py $(DEBUG_ADAPTER_SERIAL)
+conf-w:
+	mkdir -p build-w
+	env PICO_SDK_PATH=$(SDK) CYW43=pico_cyw43_arch_none cmake -DPICO_BOARD=pico_w $(DEBUG) -S . -B build-w
 
 #use picotool; requires stdio usb to be enabled
 pflash: all
@@ -41,4 +50,4 @@ dreset:
 
 
 clean:
-	-/bin/rm -rf build
+	-/bin/rm -rf build build-w

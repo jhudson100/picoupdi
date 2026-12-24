@@ -23,9 +23,8 @@
 
 //UART for serial monitor
 //(relays serial data from one place to another)
-//DATA_IN = GPIO 5 = pin 7
-//DATA_OUT = 16=bottom right
-//17=one up from bottom right
+//DATA_IN = GPIO 0 = top leftpin 
+//DATA_OUT = GPIO 1 =second one down
 #define SERIAL_MONITOR_UART uart0
 #define SERIAL_MONITOR_UART_IRQ UART0_IRQ
 #define SERIAL_MONITOR_DATA_OUT 0

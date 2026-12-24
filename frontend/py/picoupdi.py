@@ -84,12 +84,14 @@ def getErrorStatus(avrLink: UpdiLink.UpdiLink) -> int:
 
 
 def beginFlashWrite(avrLink: UpdiLink.UpdiLink) -> None:
+    avrLink.connectToUPDI()
     assert avrLink.chip != None
     #debug("beginFlashWrite")
     avrLink.enableNVMProgramming()
     avrLink.chip.beginFlashWrite(avrLink)
 
 def storeToFlash(avrLink: UpdiLink.UpdiLink, offset:int, value:int) -> None:
+    avrLink.connectToUPDI()
     assert avrLink.chip != None
     avrLink.chip.beginFlashWrite(avrLink)
     avrLink.chip.clearPageBuffer(avrLink)
@@ -103,12 +105,14 @@ def storeToFlash(avrLink: UpdiLink.UpdiLink, offset:int, value:int) -> None:
 
 
 def eraseFlash(avrLink: UpdiLink.UpdiLink) -> None:
+    avrLink.connectToUPDI()
     assert avrLink.chip != None
     # ~ avrLink.enableErase()
     avrLink.enableNVMProgramming()
     avrLink.chip.eraseFlash(avrLink)
 
 def readFlash(avrLink: UpdiLink.UpdiLink, start: int, count: int) -> list[int]:
+    avrLink.connectToUPDI()
     assert avrLink.chip != None
     tmp=[]
     for i in range(count):
@@ -151,6 +155,7 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
     verify: bool,
     multilineOutputFormat: bool) -> None:
 
+    avrLink.connectToUPDI()
     assert avrLink.chip != None
 
     debug(f"<><>sendFile: Begin writing at most {sizeLimit} bytes at offset {destinationOffset}")
@@ -244,9 +249,9 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
             numWritten += len(dataToWrite)
             debug("send_file: endPage done")
 
-            extraText="[Wrote]"
+            #extraText="" #"[Wrote]"
 
-            printProgress(multilineOutputFormat, numWritten+numVerified, 2*len(dataFromFile), extraText )
+            #printProgress(multilineOutputFormat, numWritten+numVerified, 2*len(dataFromFile), extraText )
 
 
             if verify:
@@ -258,7 +263,7 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
                             assert 0
                 else:
                     debug("verify: Data matches")
-                    extraText="[Verified]"
+                    extraText="" #"[Verified]"
             else:
                 debug("Not verifying")
                 extraText=""
@@ -267,7 +272,7 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
             #end if verify
         #end if changed
 
-        printProgress(multilineOutputFormat, numWritten+numVerified, 2*len(dataFromFile), extraText )
+        printProgress(multilineOutputFormat, numWritten, len(dataFromFile), extraText )
 
     if not multilineOutputFormat:
         print()
@@ -284,6 +289,7 @@ def sendFile(avrLink: UpdiLink.UpdiLink,filename: str,
 
 def recvFile(avrLink: UpdiLink.UpdiLink,count: int, offset:int, fp: io.BufferedWriter, multilineOutputFormat:bool) -> None:
 
+    avrLink.connectToUPDI()
     assert avrLink.chip != None
 
     # ~ debug("/"*20,"recvFile","/"*20)
@@ -328,6 +334,8 @@ def streamReadOneBlock(avrLink: UpdiLink.UpdiLink,count:int, offset: int) -> byt
 
     toRead = min( [256, count] )
 
+    if avrLink.chip == None:
+        avrLink.connectToUPDI()
     assert avrLink.chip != None
 
     addr = avrLink.chip.mapFlashAddress(avrLink,offset)
@@ -453,12 +461,20 @@ def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: 
         count=int(cmdlist.pop(0),0)
         start=int(cmdlist.pop(0),0)
         v = readFlash(port.avrLink,start,count)
-        linecount=16
+        linecount=8
         for i in range(0,len(v),linecount):
             sublist: list[int] = v[i:i+linecount]
             tl: list[str] = [f"{q:02x}" for q in sublist]
+            tc: list[str] = []
+            for oq in sublist:
+                if oq >= 32 and oq <= 126:
+                    tc.append(chr(oq))
+                else:
+                    tc.append(".")
             ts = " ".join(tl)
-            print(f"{start+i:04x} | {ts}")
+            tcs = "".join(tc)
+
+            print(f"{start+i:6d} / 0x{start+i:05x} | {ts} | {tcs}")
     elif cmd == "wave":
         freq = int(cmdlist.pop(0),0)
         port.avrLink.WAVE(freq)
@@ -503,10 +519,9 @@ def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: 
                     for i in range(len(inFlash)):
                         if inFile[i] != inFlash[i]:
                             ok=False
-                            print(f"Mismatch in flash at address {flashOffset+i} = 0x{flashOffset+i:04x}")
+                            print(f"First mismatch at address {flashOffset+i} = 0x{flashOffset+i:04x}")
                             print(f"Expected: {inFile[i]:3d} = 0x{inFile[i]:02x} = 0b{inFile[i]:08b}")
                             print(f"In flash: {inFlash[i]:3d} = 0x{inFlash[i]:02x} = 0b{inFlash[i]:08b}")
-
 
                             # ~ print(f"NVM STATUS: {chip.getNVMControllerStatus(avrLink):08b}")
                             # ~ chip.writeCommandToNVMController(avrLink,0x00)
@@ -577,31 +592,31 @@ The following are lower-level commands useful for testing and debugging.
 def main() -> None:
 
     parser = argparse.ArgumentParser(
-        epilog=commandHelpText,
-        formatter_class=argparse.RawDescriptionHelpFormatter
-        #formatter_class=argparse.ArgumentDefaultsHelpFormatter
+        #epilog=commandHelpText,
+        #formatter_class=argparse.RawDescriptionHelpFormatter
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
     parser.add_argument("--list",action="store_true",help="List detected serial ports")
     parser.add_argument("--port",help="Name of serial port to use. Ex: COM3 or /dev/ttyACM0")
-    parser.add_argument("--no-enable-programming", action="store_true",help="Don't enable programming mode upon UPDI connection")
-    parser.add_argument("--no-disconnect", action="store_true",help="Don't reset the AVR and disconnect when done")
     c = ", ".join(chips.getChips())
-    parser.add_argument("--gpio", required=False,help="GPIO for UPDI",default=15)
     parser.add_argument("--chip", required=False,help=f"Chip model: One of: {c}")
     parser.add_argument("--ignoresig", required=False,action="store_true",help="Ignore signature mismatch")
-    parser.add_argument("commands",action="store",nargs="*",help="Commands to execute")
+    parser.add_argument("--updispeed",action="store",help="Set bit rate for UPDI communication.",default=64000)
+    parser.add_argument("commands",action="store",nargs="*",help="Commands to execute; use --help-commands for more information")
     parser.add_argument("--help-debug",action="store_true",help=f"Show information about debugging and lower-level commands")
     parser.add_argument("--help-commands",action="store_true",help=f"Show information about available commands")
-    parser.add_argument("--updispeed",action="store",help="Set bit rate for UPDI communication.",default=64000)
+    parser.add_argument("--no-enable-programming", action="store_true",help="Don't enable programming mode upon UPDI connection")
+    parser.add_argument("--no-disconnect", action="store_true",help="Don't reset the AVR and disconnect when done")
+    parser.add_argument("--gpio", required=False,help="GPIO for UPDI",default=15)
     parser.add_argument("--timeout",action="store",help="Set timeout for communications in seconds",default=1)
     parser.add_argument("--upditimeout",action="store",help="Set timeout for UPDI response in seconds",default=0.5)
-    parser.add_argument("--senddelay",action="store",help="Set delay between bytes sent in microseconds",default=50)
-    parser.add_argument("--picodebug",action="store_true",help="Enable Pico debugging output")
-    parser.add_argument("--debug",action="store_true",help="Enable local debugging output")
-    parser.add_argument("--guardtime",action="store",help="Set UPDI guard time: 0...6; higher numbers are faster",default=6)
+    parser.add_argument("--senddelay",action="store",help="Set delay between bytes sent in microseconds",default=25)
+    parser.add_argument("--picodebug",action="store_true",help="Enable Pico debugging output (to the Pico's debug serial pins)")
+    parser.add_argument("--debug",action="store_true",help="Enable Python debugging output")
+    parser.add_argument("--guardtime",action="store",help="Set UPDI guard time: 0...6; higher numbers are faster; lower are more conservative",default=2)
     parser.add_argument("--multiline",action="store_true", help="Use multiline output format")
     parser.add_argument("--updiclock",action="store", help="UPDI clock: 0...3; lower numbers are faster",default=3)
-    parser.add_argument("--no-rdelay", action="store_true", help="Disable interbyte delay on receive")
+    parser.add_argument("--rdelay", action="store_true", help="Enable interbyte delay on receive")
 
     #guardtime 6, senddelay=100, updispeed=200000: 14140bps
     #guardtime 6, senddelay=50, updispeed=200000: 16235
@@ -658,7 +673,7 @@ def main() -> None:
             updiTimeout=float(args.upditimeout), ignoreSignature=args.ignoresig,
             picoDebug=args.picodebug, guardTime=int(args.guardtime),
             updiClock=int(args.updiclock), sendDelay=int(args.senddelay),
-            disableInterbyteDelay=args.no_rdelay
+            disableInterbyteDelay=not args.rdelay
     )
     port.setUpdiLink(avrLink)
 
@@ -688,7 +703,15 @@ def main() -> None:
 
 try:
     main()
+except IndexError as e:
+    print("Missing argument.")
+    if log.getDebugEnable():
+        raise
+    else:
+        sys.exit(1)
 except Exceptions.ProgException as e:
     print(e)
-    raise
-    sys.exit(1)
+    if log.getDebugEnable():
+        raise
+    else:
+        sys.exit(1)
