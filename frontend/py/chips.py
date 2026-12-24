@@ -8,6 +8,7 @@ from log import info
 import time
 from log import debug, error
 from utils import waitUntilTrue
+from Exceptions import ProgException
 
 import profiling
 debugTimes = profiling.debugTimes
@@ -54,7 +55,9 @@ class Chip:
         #maps the section if needed and
         #returns 0x8000-based address for reading/writing
         assert addr >= 0
-        assert addr < self.FLASH_SIZE
+        if addr >= self.FLASH_SIZE:
+            raise ProgException(f"Attempt to access address {addr} which is larger than max allowable ({self.FLASH_SIZE-1})")
+
         section = addr >> 15
         if self.mappedSection != section:
             self._mapFlashRange(avrLink, section )

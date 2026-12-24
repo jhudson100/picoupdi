@@ -83,23 +83,32 @@ bool recvByte(uint8_t* ch) {
 
     if(!pioGet(&sdata,updiReceiveTimeout)){
         status_led_set_state(false);
-        DEBUG("===========RECEIVE TIMEOUT===============");
-        //See if we can retrieve an error condition from the AVR
-        TRY(sendBreak());
+        if( sdata == 0xffffffff ){
+            DEBUG("===========RECEIVE TIMEOUT===============");
+            //See if we can retrieve an error condition from the AVR
+            TRY(sendBreak());
 
-        //LDCS 2: Status B register
-        TRY(sendSync());
-        TRY(sendByte( 0b1000'0000 | 1 ));
-        if(!pioGet(&sdata,updiReceiveTimeout)){
-            TimeoutError("Timeout on receive, no status",0xff);
-            return false;
+            //LDCS 2: Status B register
+            TRY(sendSync());
+            TRY(sendByte( 0b1000'0000 | 1 ));
+            if(!pioGet(&sdata,updiReceiveTimeout)){
+                if( sdata == 0xffffffff ){
+                    TimeoutError("Timeout on receive, no status",0xff);
+                    return false;
+                } else {
+                    FrameError("Frame error when getting error status",sdata);
+                }
+            } else {
+                DEBUGU8("UPDI reports error status",sdata);
+                //sdata will have start, parity, and stop bits
+                //mask start and stop bits
+                sdata >>= 1;        //remove start bit
+                sdata &= 0xff;      //mask parity and stop bits
+                TimeoutError("Timeout on receive, status",sdata);
+                return false;
+            }
         } else {
-            DEBUGU8("UPDI reports error status",sdata);
-            //sdata will have start, parity, and stop bits
-            //mask start and stop bits
-            sdata >>= 1;        //remove start bit
-            sdata &= 0xff;      //mask parity and stop bits
-            TimeoutError("Timeout on receive, status",sdata);
+            FrameError("Frame error on receive",sdata);
             return false;
         }
     }
@@ -126,7 +135,8 @@ bool recvByte(uint8_t* ch) {
     }
 
     if(stop1 != 1 || stop2 != 1){
-        FrameError("Bad stop bits", v,parity, stop1,stop2);
+        //this should have been caught by pioGet()?
+        FrameError("Bad stop bits", v );
         return false;
     }
 
@@ -250,7 +260,7 @@ enableUpdi(unsigned gpioNumber,unsigned bitRate, unsigned updiTimeout,unsigned d
     // gpio_set_slew_rate(DEBUG_GPIO_NUMBER,GPIO_SLEW_RATE_FAST);
     // gpio_set_drive_strength(DEBUG_GPIO_NUMBER,GPIO_DRIVE_STRENGTH_4MA);
 
-    TRY(initPio(gpioNumber,bitRate));
+    TRY(startUpdiPio(gpioNumber,bitRate));
 
     //set line low
     //must be low >200ns and <1us, but

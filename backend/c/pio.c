@@ -10,25 +10,38 @@
 #include "hardware/dma.h"
 #include "try.h"
 
-static PIO pioT = pio0;
-static PIO pioR = pio1;
-static uint stateMachineT=0xffffffff;
-static uint stateMachineR=0xffffffff;
+static_assert(sizeof(sendPio_program_instructions) < 32*2);
+static_assert(sizeof(recvPio_program_instructions) + sizeof(wavePio_program_instructions) < 32*2);
+
+static PIO pioT = pio0;     //transmit to avr
+static uint stateMachineT=0;
+
+static PIO pioR = pio1;     //recv from avr
+static uint stateMachineR=0;
+
+static PIO pioW= pio1;      //waveform generation
+static uint stateMachineW=1;
+
 static uint offsetT;
 static uint offsetR;
-static bool pioActive=false;
+static uint offsetW;
+
+static bool updiPioActive=false;
 const pio_program_t* progT = &sendPio_program;
 const pio_program_t* progR = &recvPio_program;
+const pio_program_t* progW = &wavePio_program;
 static int gpioNumber = -1;
 static int dmaChannel = -1;
 pio_sm_config confT;
 pio_sm_config confR;
+pio_sm_config confW;
 
 //Largest transaction: Suppose we send 256 bytes
 //to the AVR with ST_REPEAT. 
 //That means we will have 256 echo-backs
 //from the send's = 1024 bytes
 //We also get 256 ack's from the AVR (0x40) = 1024 bytes.
+//Total: 2048 bytes.
 //Need to add some margin for transaction setup.
 #define RECV_BUFFER_BITS 12
 #define RECV_BUFFER_SIZE_BYTES (1<<RECV_BUFFER_BITS)
@@ -36,9 +49,9 @@ pio_sm_config confR;
 static uint32_t recvBuffer[RECV_BUFFER_SIZE_WORDS];
 static unsigned recvBufferNextToTake=0;
 
-void stopPio(){
+void stopUpdiPio(){
     DEBUG("SHUTTING DOWN PIO");
-    if( !pioActive ){
+    if( !updiPioActive ){
         DEBUG("PIO WAS ALREADY SHUTDOWN");
         return;
     }
@@ -50,37 +63,90 @@ void stopPio(){
 
     pio_sm_set_enabled(pioT,stateMachineT,0);
     pio_sm_set_enabled(pioR,stateMachineR,0);
-    pio_remove_program(pioT,progT,offsetT);
-    pio_remove_program(pioR,progR,offsetR);
-    pio_sm_unclaim(pioT,stateMachineT);
-    pio_sm_unclaim(pioR,stateMachineR);
-    stateMachineT=0xffffffff;
-    stateMachineR=0xffffffff;
-    pioActive=false;
+    updiPioActive=false;
     return;
 }
 
+bool startWaveformPio(unsigned freq, unsigned* actualFreq){
+    pio_sm_set_enabled(pioW,stateMachineW,0);
+    pio_sm_set_pindirs_with_mask(pioW,stateMachineW,(0<<WAVE_GPIO),(1<<WAVE_GPIO));
+    gpio_set_dir(WAVE_GPIO,false);  //make it input
+    if(freq == 0 )
+        return true;
 
-bool __attribute__((warn_unused_result)) initPio(unsigned gpioNumber_, unsigned bitRate) 
+    //freq = F_CPU / divisor
+    // divisor = F_CPU / freq
+    //This is a 32 bit value, so we can set any frequency we'd need
+    //Note that this is the time for half a cycle, so we must divide by 2
+    unsigned cyclesPerHalfWave = F_CPU / freq;
+    unsigned cycles1,cycles2;
+    if( cyclesPerHalfWave % 2 ){
+        cycles1 = cyclesPerHalfWave / 2;
+        cycles2 = cycles1+1;
+    } else {
+        cycles1 = cyclesPerHalfWave / 2;
+        cycles2 = cycles1;
+    }
+    dbgprintf("cyclesPerHalfWave=%d\n",cyclesPerHalfWave);
+
+    if( cycles1 < 2 || cycles2 < 2 )
+        return false;
+
+
+    gpio_set_dir(WAVE_GPIO,true);  //make it output
+    gpio_set_pulls(WAVE_GPIO,false,false);
+    gpio_set_function(WAVE_GPIO,pio_get_funcsel(pioW));
+    confW = wavePio_program_get_default_config(offsetW);
+    sm_config_set_clkdiv( &confW, 1);
+    sm_config_set_set_pins( &confW, WAVE_GPIO, 1 );
+    sm_config_set_sideset_pins( &confW, WAVE_GPIO );
+    pio_gpio_init(pioW,WAVE_GPIO);
+    pio_sm_set_pindirs_with_mask(pioW,stateMachineW,(1<<WAVE_GPIO),(1<<WAVE_GPIO));
+
+    //2 cycles for set and jmp
+    //ok if this is zero; jmp will not jmp at all
+    pio_sm_put_blocking(pioW,stateMachineW,cycles1-2);
+    pio_sm_put_blocking(pioW,stateMachineW,cycles2-2);
+    
+    pio_sm_exec_wait_blocking(pioW,stateMachineW, pio_encode_pull(false,true));
+    pio_sm_exec_wait_blocking(pioW,stateMachineW, pio_encode_mov(pio_y,pio_osr));
+    pio_sm_exec_wait_blocking(pioW,stateMachineW, pio_encode_pull(false,true));
+    int rv = pio_sm_init(pioW, stateMachineW, offsetW, &confW );
+    dbgprintf("pio_sm_init %d\n",rv);
+    pio_sm_set_enabled(pioW,stateMachineW,true);
+    *actualFreq = F_CPU / (cycles1+cycles2);
+    return true;
+}
+
+//these are done once at bootup
+bool pioInit(){
+    offsetT = pio_add_program(pioT,&sendPio_program);
+    offsetR = pio_add_program(pioR,&recvPio_program);
+    offsetW = pio_add_program(pioW,&wavePio_program);
+    if( offsetT < 0 || offsetR < 0 || offsetW < 0 ){
+        fputs("Bad pio offset\n",stdout);
+        return false;
+    }
+    dbgprintf("pioInit OK\n");
+    return true;
+}
+
+
+bool __attribute__((warn_unused_result)) startUpdiPio(unsigned gpioNumber_, unsigned bitRate) 
 { 
      
     gpioNumber = gpioNumber_;
 
     if(bitRate == 0 ){
-        stopPio();
+        stopUpdiPio();
         return true;
     }
 
-    if( pioActive ){
-        stopPio();
+    if( updiPioActive ){
+        stopUpdiPio();
     }
 
-    offsetT = pio_add_program(pioT,&sendPio_program);
-    offsetR = pio_add_program(pioR,&recvPio_program);
     
-    stateMachineT = pio_claim_unused_sm(pioT,true);
-    stateMachineR = pio_claim_unused_sm(pioR,true);
- 
     confT = sendPio_program_get_default_config(offsetT);
     confR = recvPio_program_get_default_config(offsetR);
 
@@ -97,10 +163,6 @@ bool __attribute__((warn_unused_result)) initPio(unsigned gpioNumber_, unsigned 
     sm_config_set_set_pins( &confT, gpioNumber, 1 );
     sm_config_set_out_pins( &confT, gpioNumber, 1 );
     sm_config_set_in_pins( &confR, gpioNumber );
-
-    // #warning debugging
-    // sm_config_set_set_pins(&confR, DEBUG_GPIO_NUMBER ,1 );
-
 
     gpio_set_function(gpioNumber,pio_get_funcsel(pioT));
     gpio_set_pulls(gpioNumber,false,false);  // Microchip says not to use pull downs at all
@@ -120,10 +182,6 @@ bool __attribute__((warn_unused_result)) initPio(unsigned gpioNumber_, unsigned 
     //and we don't want to switch output away
     //from the transmit pio
 
-    // #warning debugging
-    // pio_gpio_init(pioR,DEBUG_GPIO_NUMBER);
-
-    
     //shift right on both, no autopull, 0 autopull threshold
     sm_config_set_out_shift(&confT, true, false,0);
     sm_config_set_in_shift(&confT, true, false, 0);
@@ -157,7 +215,7 @@ bool __attribute__((warn_unused_result)) initPio(unsigned gpioNumber_, unsigned 
     TRY(pioNewTransaction());
     
     DEBUG("PIO active");
-    pioActive=true;
+    updiPioActive=true;
     return true;
 }
 
@@ -227,8 +285,13 @@ bool __attribute__((warn_unused_result)) pioPut(uint32_t v) {
         TRY(pioPut12(v));
         uint32_t r;
         if(!pioGet(&r,100)){
-            InternalError("Did not get echo",0); //ok
-            return false;
+            if( r == 0xffffffff ){
+                InternalError("Did not get echo",0);
+                return false;
+            } else {
+                InternalError("Echo decode error",r);
+                return false;
+            }
         } else {
             // DEBUGU32("Got echo",r);
         }
@@ -241,6 +304,12 @@ bool __attribute__((warn_unused_result)) pioPut(uint32_t v) {
     return true;
 }
 
+//if this returns true, the decoded received value is in *value
+//(decoded = redundant samples removed; 12 bits total: start is bit 0,
+//8 data, 1 parity, 2 stop bits)
+//if this returns false, the raw received value is in *value
+//The raw value is 31 bits long and so will range from 0x00000000...0x7fffffff.
+//A timeout is indicated by 0xffffffff
 bool __attribute__((warn_unused_result)) pioGet(uint32_t* value, unsigned timeoutMS)  {
     absolute_time_t deadline = make_timeout_time_ms(timeoutMS);
 
@@ -255,31 +324,70 @@ bool __attribute__((warn_unused_result)) pioGet(uint32_t* value, unsigned timeou
             break;
         }
         if( time_reached(deadline) ){
-            dbgprintf("pioGet: timeout: Reached deadline with no dma transfers\n");
+            *value = 0xffffffff;
             return false;
         }
     }
-    *value = recvBuffer[recvBufferNextToTake++];
-    dbgprintf("PIO get: v+p+stops=0x%x, tcount=%d, index=%d, transfcount=%d\n",
-        *value, tcount, recvBufferNextToTake-1, dma_channel_hw_addr(dmaChannel)->transfer_count );
 
-    // DEBUGU32("PIO GET v+p+stops:",*value);
-    // DEBUGU32U32("TCOUNT , index", tcount, recvBufferNextToTake-1);
-    // DEBUGU8("Did overflow? ",pioR->fdebug);
+    *value = 0;
+    unsigned origv = recvBuffer[recvBufferNextToTake++];
 
-    return true;
+    //we don't right justify in the pio program to save an instruction,
+    //so do that now
+    origv >>= 1;
 
-    // while( pio_sm_is_rx_fifo_empty(pioR,stateMachineR) ){
-    //     if( time_reached(deadline) ){
-    //         return false;
-    //     }
-    // }
-    // *value = pio_sm_get_blocking(pioR,stateMachineR);
-    
-    // DEBUGU8("PIO GET:",*value);
-    // DEBUGU8("PIO GET: FDEBUG:",pioR->fdebug);
+    unsigned v = origv;
 
-    // return true;
+    //we took several samples to help with error detection
+    //check them now
+    // 32 bits: 
+    //  s2, s1, s1, p,p,p,  d7,d7,d7, ... d0,d0,d0, st,st 
+
+    //since we could not have started the receive without seeing at least one start bit,
+    //if either of the captured start bits are 0, that is sufficient for a best-of-three vote
+    switch( v & 0b11 ){
+        case 0b11:
+            *value = origv;
+            dbgprintf("Bad start bits",origv);
+            return false;
+    }
+
+    v>>=2;
+
+    //value to OR-into *value
+    //FIXME: Should we use best-of-three voting
+    //or require all three bits to match?
+    unsigned mask = 0b10;
+    //9 bits: d0-d7 + parity; 3 samples each
+    for(int i=0;i<9;++i){
+        //valid for zero: 000, 001, 010, 100,
+        //valid for one:  011, 101, 110, 111
+        switch( v & 0b111 ){
+            case 0:
+            case 1:
+            case 2:
+            case 4:
+                break;
+            case 3:
+            case 5:
+            case 6:
+            case 7:
+                *value |= mask;
+                break;
+        }
+        mask <<= 1;
+        v >>= 3;
+    }
+
+    //stop bits
+    //require that both stop1 and stop2 bits are 1
+    if( v == 0b11 ){
+        *value |= 0b110000000000;
+        return true;
+    } else {
+        *value = origv;
+        return false;
+    }
 }
 
 //empties the receive fifo

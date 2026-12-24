@@ -65,7 +65,7 @@ class UpdiLink:
     def __init__(self, port: "SerialPort",
                 chip: chips.Chip|None, gpio: int, updiSpeed: int, ignoreSignature:bool,
                 updiTimeout:float, picoDebug: bool, guardTime:int,
-                updiClock:int, sendDelay:int):
+                updiClock:int, sendDelay:int, disableInterbyteDelay:bool):
         self.connected=False
         self.connectCallbacks:list[Callable[["UpdiLink"],None]]=[]
         self.disconnectCallbacks:list[Callable[["UpdiLink"],None]]=[]
@@ -85,6 +85,14 @@ class UpdiLink:
             updiClock=3
         self.updiClock = updiClock
         self.sendDelay =  sendDelay
+        self.disableInterbyteDelay = disableInterbyteDelay
+
+    def portConnected(self):
+        #do anything that needs to be done when serial port is ready
+
+        if self.picoDebug:
+            self.DEBUG(1)
+
 
     def addConnectCallback(self,c:Callable[["UpdiLink"],None]) -> None:
         self.connectCallbacks.append(c)
@@ -118,8 +126,11 @@ class UpdiLink:
                 self.BREAK()
                 self.requestReset()
 
-            if self.picoDebug:
-                self.DEBUG(1)
+            if self.disableInterbyteDelay:
+                v = self.LDCS(0x02)
+                v &= ~(1<<7)
+                self.STCS(0x02, v )
+
 
             #we can enable programming even if we don't
             #know which chip model we have yet.
@@ -248,17 +259,31 @@ class UpdiLink:
         cmd += f" {toPoll} {pollMask}"
         self._sendCommand(cmd)
 
+    def WAVE(self,freq:int) -> None:
+        cmd = f"WAVE {freq}"
+        J = self._sendCommand(cmd)
+        a=J["actual"]
+        print(f"Outputting wave: {a:_}Hz")
+
+    def requestResetAndDisconnect(self) -> None:
+        if not self.connected:
+            debug("requestResetAndDisconnect: Not connected; not doing anything")
+            return
+        self.requestReset()
+        self.disconnect()
+
     def _sendCommand(self, cmd: str, sendExtra:None|bytes|bytearray = None) -> dict["str",Any]:
 
         st = time.time_ns()
 
         try:
-            if cmd.split()[0] in ["VERSION", "CONNECT_UPDI"]:
+            if cmd.split()[0] in ["VERSION", "CONNECT_UPDI", "WAVE", "DEBUG"]:
                 #can issue this command even if UPDI link not established
                 pass
             else:
                 if not self.connected:
-                    raise ProtocolError(f"UPDI connection not established for {cmd}")
+                    print("CONNECT FOR",cmd)
+                    self.connectToUPDI()
 
             debug("--------------------top of sendCommand:",cmd)
 

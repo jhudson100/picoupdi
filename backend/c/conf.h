@@ -10,25 +10,26 @@
 #define BACKEND_VERSION 0x2658
 
 //UART for serial debug console
-#define SERIAL_DEBUG_UART uart0
-#define SERIAL_DEBUG_TRANSMIT_GPIO 0
-#define SERIAL_DEBUG_RECV_GPIO 1
+//use definitions from CMakeLists.txt
+#ifndef SERIAL_DEBUG_UART
+    #error define SERIAL_DEBUG_UART in CMakeLists.txt
+#endif
+#define SERIAL_DEBUG_TRANSMIT_GPIO PICO_DEFAULT_UART_TX_PIN
+#define SERIAL_DEBUG_RECV_GPIO PICO_DEFAULT_UART_RX_PIN
 
 //GPIO for programming pin
-//0=top left
 //15=bottom left
-#define GPIO_NUMBER 15
-
-//debug GPIO
-// #define DEBUG_GPIO_NUMBER 2
+#define UPDI_GPIO_NUMBER 15
 
 //UART for serial monitor
-//16=bottom right
+//(relays serial data from one place to another)
+//DATA_IN = GPIO 5 = pin 7
+//DATA_OUT = 16=bottom right
 //17=one up from bottom right
-#define SERIAL_MONITOR_UART uart1
-#define SERIAL_MONITOR_UART_IRQ UART1_IRQ
-#define SERIAL_MONITOR_DATA_IN 5
-#define SERIAL_MONITOR_DATA_OUT 4
+#define SERIAL_MONITOR_UART uart0
+#define SERIAL_MONITOR_UART_IRQ UART0_IRQ
+#define SERIAL_MONITOR_DATA_OUT 0
+#define SERIAL_MONITOR_DATA_IN 1
 
 //default bit rate for serial monitor
 #define SERIAL_MONITOR_BIT_RATE 115200
@@ -39,9 +40,7 @@
 
 //small delay between bytes; AVR stops
 //responding if we send bytes back to back
-//50us works sporadically
-//100us seems to be reliable
 #define DEFAULT_BACK_TO_BACK_DELAY 100
 
-//PWM GPIO
-#define PWM_GPIO 14
+//waveform output GPIO. 16=bottom right
+#define WAVE_GPIO 16

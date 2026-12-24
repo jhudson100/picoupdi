@@ -61,6 +61,16 @@ target_include_directories(
     PRIVATE ${CMAKE_CURRENT_LIST_DIR}
 )
 
+#use uart 1 for serial debug console
+#GP8 = pin 11 (transmit)
+#GP9 = pin 12 (recv)
+target_compile_definitions( picoupdi PRIVATE
+    SERIAL_DEBUG_UART=uart1
+    PICO_DEFAULT_UART=1
+    PICO_DEFAULT_UART_TX_PIN=8
+    PICO_DEFAULT_UART_RX_PIN=9
+)
+
 target_compile_options( picoupdi PRIVATE
     -Wall
 )

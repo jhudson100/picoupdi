@@ -128,18 +128,15 @@ void copyErrorMessage(char* dest, const char* src){
     copyString(dest,src,MAX_ERROR_MESSAGE_LENGTH);
     errorInfo.msg[MAX_ERROR_MESSAGE_LENGTH-1] = '\0';
 }
-
-void initParityError(ErrorInfo* errorInfo,const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
-    errorInfo->type = PARITY_ERROR;
-    copyErrorMessage(errorInfo->msg,msg);
-    errorInfo->info.parityError.value=value;
-    errorInfo->info.parityError.parity = parity;
-    errorInfo->info.parityError.firstStop = firstStop;
-    errorInfo->info.parityError.secondStop = secondStop;
-}
+ 
 
 void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
-    initParityError(&errorInfo,msg,value,parity,firstStop,secondStop);
+    errorInfo.type = PARITY_ERROR;
+    copyErrorMessage(errorInfo.msg,msg);
+    errorInfo.info.parityError.value=value;
+    errorInfo.info.parityError.parity = parity;
+    errorInfo.info.parityError.firstStop = firstStop;
+    errorInfo.info.parityError.secondStop = secondStop;
     dbgprintf("PARITY ERROR: %s value=%02x parity=%d s1=%d s2=%d\n",
                 errorInfo.msg,
                 errorInfo.info.parityError.value,
@@ -150,52 +147,32 @@ void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstSt
     reportError();
 }
 
-void initFrameError(ErrorInfo* errorInfo, const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
-    errorInfo->type = FRAME_ERROR;
-    copyErrorMessage(errorInfo->msg,msg);
-    errorInfo->info.frameError.value=value;
-    errorInfo->info.frameError.parity = parity;
-    errorInfo->info.frameError.firstStop=firstStop;
-    errorInfo->info.frameError.secondStop=secondStop;
-}
-void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
-    initFrameError(&errorInfo,msg,value,parity,firstStop,secondStop);
-    char vc=' ';
-    if(errorInfo.info.frameError.value >= 32 && errorInfo.info.frameError.value <= 126)
-        vc=errorInfo.info.frameError.value;
-    dbgprintf("FRAME ERROR: %s value=0x%02x=%d=%c parity=%d s1=%d s2=%d\n",
+void FrameError(const char* msg, uint32_t rawValue){
+    errorInfo.type = FRAME_ERROR;
+    copyErrorMessage(errorInfo.msg,msg);
+    errorInfo.info.frameError.rawValue=rawValue;
+    dbgprintf("FRAME ERROR: %s rawValue=0x%x\n",
         errorInfo.msg,
-        errorInfo.info.frameError.value,
-        errorInfo.info.frameError.value,
-        vc,
-        errorInfo.info.frameError.parity,
-        errorInfo.info.frameError.firstStop,
-        errorInfo.info.frameError.secondStop
+        errorInfo.info.frameError.rawValue
     );
     reportError();
 }
-
-void initProtocolError(ErrorInfo* errorInfo, const char* msg, uint8_t value){
-    errorInfo->type = PROTOCOL_ERROR;
-    copyErrorMessage(errorInfo->msg,msg);
-    errorInfo->info.protocolError.value=value;
-}
-void ProtocolError(const char* msg, uint8_t value){
-    initProtocolError(&errorInfo,msg,value);
+ 
+void ProtocolError(const char* msg, uint32_t value){
+    errorInfo.type = PROTOCOL_ERROR;
+    copyErrorMessage(errorInfo.msg,msg);
+    errorInfo.info.protocolError.value=value;
     reportError();
 }
 
-void initTimeoutError(ErrorInfo* errorInfo,const char* msg, uint8_t value){
-    errorInfo->type = TIMEOUT_ERROR;
-    copyErrorMessage(errorInfo->msg,msg);
-    errorInfo->info.timeoutError.value = value;
-}
-void TimeoutError(const char* msg, uint8_t value){
-    initTimeoutError(&errorInfo,msg,value);
+void TimeoutError(const char* msg, uint32_t value){
+    errorInfo.type = TIMEOUT_ERROR;
+    copyErrorMessage(errorInfo.msg,msg);
+    errorInfo.info.timeoutError.value = value;
     reportError();
 }
 
-void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t expected){
+void VerificationError(const char* msg, uint32_t index, uint8_t value, uint8_t expected){
     errorInfo.type = VERIFICATION_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.verificationError.index = index;
@@ -205,7 +182,7 @@ void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t e
 }
 
 
-void InternalError(const char* msg, uint8_t value){
+void InternalError(const char* msg, uint32_t value){
     errorInfo.type = PROTOCOL_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.internalError.value=value;
@@ -231,10 +208,7 @@ void reportError(){
             responseInt("value",  errorInfo.info.parityError.value);
             break;
         case FRAME_ERROR:
-            responseInt("parity", errorInfo.info.frameError.parity);
-            responseInt("firstStop",  errorInfo.info.frameError.firstStop);
-            responseInt("secondStop",  errorInfo.info.frameError.secondStop);
-            responseInt("value",  errorInfo.info.frameError.value);
+            responseInt("rawValue", errorInfo.info.frameError.rawValue);
             break;
         case PROTOCOL_ERROR:
             responseInt("value",  errorInfo.info.protocolError.value);

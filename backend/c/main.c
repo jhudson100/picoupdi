@@ -37,7 +37,9 @@ int main(){
     initSerialDebugConsole();
     
     initUSB();
-
+    if(!pioInit()){
+        dbgprintf("pioInit failed\n");
+    }
     commandLoop();
     
     return 0;   //bogus

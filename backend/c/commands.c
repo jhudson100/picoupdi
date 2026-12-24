@@ -18,6 +18,7 @@
 #include "conf.h"
 #include "updi.h"
 #include "try.h"
+#include "pio.h"
 
 // jmp_buf errorJumpBuffer;
 
@@ -79,11 +80,7 @@ bool readLine(char* p, unsigned maxLength){
         if( maxLength == 0 )
             return false;
 
-        dbgprintf("readChar()\n");
-
         char c = readChar();
-
-        dbgprintf("readLine: Got %c\n",c);
 
         if( c == '\r' ){
             //ignore
@@ -265,8 +262,10 @@ void CMD_CONNECT_UPDI(){
 
     if( enableUpdi(gpio,bitRate,updiTimeout,delaymicroseconds) )
         success1("already_connected",0);
-    else
-        InternalError("Could not enable updi",0);
+    else{
+        //error was already reported
+        return;
+    }
 }
 
 bool CMD_BREAK(){
@@ -478,73 +477,22 @@ void CMD_DEBUG(){
     return;
 }
 
-bool CMD_PWM(){
-    //PWM freq
-    //Frequency is in pwm cycles per second
+bool CMD_WAVE(){
+    //Frequency is in cycles per second
     char* p = nextToken(0);
     if(!p){
         ProtocolError("No frequency",0);
         return false;
     }
-    uint32_t freq = stringToUnsigned(p);
-
-    unsigned slice = pwm_gpio_to_slice_num(PWM_GPIO);
-    unsigned channel = pwm_gpio_to_channel(PWM_GPIO);
-
-    if( freq == 0 ){
-        //stop PWM
-        pwm_config conf = pwm_get_default_config();
-        pwm_init( slice, &conf, false );
-
+    unsigned freq = stringToUnsigned(p);
+    unsigned afreq;
+    if( !startWaveformPio(freq,&afreq) ){
+        ProtocolError("Could not start waveform",0);
+        return false;
     } else {
-        gpio_set_function( PWM_GPIO, GPIO_FUNC_PWM );
-        
-        //f_pwm = clk_sys / (divider * (wrap+1) )
-        //wrap is a 16 bit value, so max=65535 for a wrap of 65536
-        //divider is 8:4 int:frac
-        //We only consider integer dividers
-        
-        unsigned wrap,divider;
-        bool ok=false;
-        unsigned maxwrap=65535;
-        while(maxwrap > 1 ){
-            for(divider=1;divider<256;++divider){
-                wrap = (unsigned)(0.5+( F_CPU / (freq * divider) - 1) );
-                if(wrap >= 1 && wrap <= maxwrap){
-                    ok=true;
-                    break;
-                }
-            }
-            maxwrap >>= 1;
-        }
-        if( !ok ){
-            //could not find a match
-            ProtocolError("Cannot match frequency",0);
-            return false;
-        }
-        
-        pwm_config conf = pwm_get_default_config();
-
-        //the TOP value: counter runs 0...TOP and then resets
-        pwm_config_set_wrap(&conf, wrap);
-
-        //input: counter compare: When counter >= compare, output 1.
-        //otherwise, output 0. We want 50% duty cycle so always set
-        //this to top/2
-        pwm_set_chan_level(slice, channel, wrap/2 );
-
-        pwm_config_set_clkdiv_int(&conf, divider);
-        
-        //start it
-        pwm_init( slice, &conf, true );
-
-        
-        uint64_t actualFreq = F_CPU * 1000 / ((wrap+1)*divider);
-        uint32_t ipart = actualFreq/1000;
-        uint32_t fpart = actualFreq%1000;
-        success2("ipart",ipart,"fpart",fpart);
+        success1("actual",afreq);
+        return true;
     }
-    return true;
 }
 
 void processLine()
@@ -561,10 +509,6 @@ void processLine()
         return;
     }
 
-    dbgprintf("ok line\n");
-    for(int i=0;line[i];++i){
-        dbgprintf("%d %c\n",i,line[i]);
-    }
     dbgprintf("Got line: %s\n",line);
 
     char* action = nextToken(line);
@@ -598,7 +542,7 @@ void processLine()
     ELSEIF( KEY )
     ELSEIF( SIB )
     ELSEIF( SERIAL )
-    ELSEIF( PWM )
+    ELSEIF( WAVE )
     ELSEIF( DEBUG )
     else {
         ProtocolError("Bad command",0);

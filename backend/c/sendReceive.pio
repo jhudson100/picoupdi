@@ -15,8 +15,6 @@
 ;to send data: write start bit, data bits, parity bit, stop bits to fifo
 ;To send break: send 0xffffffff to start; send anything else to stop
 
-;Could use a loop here, but for debugging, unroll the loop to ensure
-;timing is what we think it is
 .program sendPio
 .wrap_target
 start:
@@ -27,17 +25,12 @@ start:
 
     set pins 1
     set pindirs, 1  ;output
-    out pins,1 [15]  ;start bit
-    out pins,1 [15]  ;d0
-    out pins,1 [15]  ;d1
-    out pins,1 [15]  ;d2
-    out pins,1 [15]  ;d3
-    out pins,1 [15]  ;d4
-    out pins,1 [15]  ;d5
-    out pins,1 [15]  ;d6
-    out pins,1 [15]  ;d7
-    out pins,1 [15]  ;p
-    out pins,1 [15]  ;s1
+
+    ;loop 11 times: start, d0, d1, d2, d3, d4, d5, d6, d7, p, s1
+    set y, 10
+    sendBits:
+        out pins,1 [14]
+        jmp y--, sendBits
     out pins,1 [10]  ;s2: Subtract from delay because of following instructions
     mov isr,~x  ;move the original value to the isr
     push        ;signal to CPU that we're done
@@ -47,101 +40,81 @@ sendBreak:
     set pindirs, 1  ;output
     set x, 0x08
     mov isr,x
-    push 
+    push
     pull        ;we don't care about the value
     set pins 1
     set x,0x13
     mov isr,x
-    push 
+    push
     .wrap
 
-    
+
 ;receive data
 .program recvPio
 
-set pindirs,1   ;output
-;set pins,0
-;set pins,1
-;set pins,0              ;debugging
-
 .wrap_target
 
-    ;total delay after wait before sampling pin = 8 cycles
-    wait 0 pin 0 [5]
-    set x,9            //10 iterations: 1 start, 8 data, 1 parity
-    ;16 cycles per loop iteration
-    bitloop:
+    ;we take multiple samples of the bits
+    ;to allow for error detection/correction
+    ;Note that there are two sys_clk periods
+    ;for the synchronizer, but this should be much faster
+    ;than the serial communication clock so we ignore it
+    ;We use 31 bits so that pioGet in the C code
+    ;can indicate a timeout by returning 0xffffffff
+    ;which can't happen from a receive (an actual
+    ;receive will always have a topmost bit of 0)
 
-        ;debugging: Use this to see on oscilloscope
-        ;when samples are happening
-        ;set pins, 1         ;debugging
+    ; start     2
+    ; d0-d7     3 each, 24 total
+    ; p         3
+    ; stop1     1
+    ; stop2     1
 
-        ;use this if not debugging
-        nop
+    ;16 cycles per bit period
+    ;                          |
+    ;           0 1 2 3 4 5 6 7 8 9 a b c d e f
+    ; start     *       ^           ^
+    ; data              ^     ^     ^
+    ; parity            ^     ^     ^
+    ; stop1             ^
+    ; stop2             ^
 
-        in pins, 1      
+    set x, 8        ;9 loop iterations: data+parity
 
-        ;use this if debugging
-        ;set pins, 0 [12]    
-        ;use this if not debugging
-        nop [12]
+    ;wait for start bit.
+    wait 0 pin 0 [3]
 
-        jmp x--, bitloop
-    
-    ;first stop bit
-    ;instead of taking 16 cycles, take
-    ;12 total so we can finish the last stop bit in time
-    ;Since we drop back 4 cycles here
-    ;we have 8+4=12 cycles in the second stop bit's period
-    ;to make sure we finish and reach the wait in time
+    ;two samples of start bit, then delay into d0 bit period
+    in pins,1 [5]
+    in pins,1 [9]
 
-    ;debugging
-    ;set pins,1
-    ;not debugging
-    nop
+    getDP:
+        ;data + parity
+        in pins,1 [2]
+        in pins,1 [2]
+        in pins,1 [8]  ;subtract 1 for jmp
+        jmp x--, getDP
 
+    ;stop1
+    in pins,1 [15]
+
+    ;stop2
     in pins,1
 
-    ;debugging
-    ;set pins, 0 [9]
-    ;not debugging
-    nop [9]
-
-    ;last stop bit
-
-    ;debugging
-    ;set pins,1
-    ;not debugging
-    nop
-
-    in pins,1
-
-    ;debugging
-    ;set pins,0
-    ;not debugging
-    nop
-
-    in null, 20
+    ;we must be ready to get the next bit within 11 cycles
     push block
-.wrap
+
+    .wrap
 
 
-
-
-
-    ;in pins, 1 [15]    ;d0    
-    ;in pins, 1 [15]    ;d1
-    ;in pins, 1 [15]    ;d2
-    ;in pins, 1 [15]    ;d3
-    ;in pins, 1 [15]    ;d4
-    ;in pins, 1 [15]    ;d5
-    ;in pins, 1 [15]    ;d6
-    ;in pins, 1 [15]    ;d7
-    ;in pins, 1 [15]    ;p
-    ;in pins, 1 [15]    ;s1
-    ;in pins, 1         ;s2
-    ;in null, 20        ;right align data
-    ;push block          ;we should never block since that means lost data
-;.wrap
-
-    
+;y has cycles1; osr has cycles2
+.program wavePio
+.side_set 1
+.wrap_target
+    mov x,y side 1
+    dlay:
+        jmp x--, dlay side 1
+    mov x,osr side 0
+    dlay2:
+        jmp x--, dlay2 side 0
+    .wrap

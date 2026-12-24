@@ -21,24 +21,21 @@ struct ParityError{
 };
 
 struct FrameError{
-    uint8_t value;
-    uint8_t parity;
-    uint8_t firstStop;
-    uint8_t secondStop;
+    uint32_t rawValue;
 };
 
 struct VerificationError{
-    uint16_t index;
+    uint32_t index;
     uint8_t value;
     uint8_t expected;
 };
 
 struct TimeoutError{
-    uint8_t value;
+    uint32_t value;
 };
 
 struct ProtocolError{
-    uint8_t value;
+    uint32_t value;
 };
 
 struct InternalError{
@@ -62,11 +59,6 @@ typedef struct ErrorInfo_{
     ErrorInfoData info;
 } ErrorInfo;
 
-void initParityError(ErrorInfo* errorInfo,const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
-void initFrameError(ErrorInfo* errorInfo, const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
-void initTimeoutError(ErrorInfo* errorInfo,const char* msg, uint8_t value);
-void initProtocolError(ErrorInfo* errorInfo, const char* msg, uint8_t value);
-
 
 //routines for reporting success or failure
 
@@ -82,11 +74,11 @@ void success2(const char* key1, uint32_t value1, const char* key2, uint32_t valu
 //these set the error data for the specified error and
 //transfer to the error handler via longjmp
 void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
-void FrameError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop);
-void ProtocolError(const char* msg, uint8_t value);
-void TimeoutError(const char* msg, uint8_t value);
-void VerificationError(const char* msg, uint16_t index, uint8_t value, uint8_t expected);
-void InternalError(const char* msg, uint8_t value);
+void FrameError(const char* msg, uint32_t rawValue);
+void ProtocolError(const char* msg, uint32_t value);
+void TimeoutError(const char* msg, uint32_t value);
+void VerificationError(const char* msg, uint32_t index, uint8_t value, uint8_t expected);
+void InternalError(const char* msg, uint32_t value);
 
 void resetError();
 

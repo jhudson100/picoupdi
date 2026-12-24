@@ -77,27 +77,15 @@ def getErrorStatus(avrLink: UpdiLink.UpdiLink) -> int:
     v = avrLink.LDCS(0x01)
     return v
 
-def getSignature(avrLink: UpdiLink.UpdiLink) -> tuple[int,int,int]:
-    #signature row: pg 45: First three bytes are signature
-    #signature row is at 0x1080
-    srow0 = avrLink.LDS(0x1080)
-    srow1 = avrLink.LDS(0x1081)
-    srow2 = avrLink.LDS(0x1082)
-    return (srow0,srow1,srow2)
+# ~ def enableInterbyteDelay(avrLink: UpdiLink.UpdiLink) -> None :
+    # ~ v = avrLink.LDCS(0x02)
+    # ~ v |= (1<<7)
+    # ~ avrLink.STCS(0x02, v )
 
-def enableInterbyteDelay(avrLink: UpdiLink.UpdiLink) -> None :
-    v = avrLink.LDCS(0x02)
-    v |= (1<<7)
-    avrLink.STCS(0x02, v )
-
-def disableInterbyteDelay(avrLink: UpdiLink.UpdiLink) -> None :
-    v = avrLink.LDCS(0x02)
-    v &= ~(1<<7)
-    avrLink.STCS(0x02, v )
 
 def beginFlashWrite(avrLink: UpdiLink.UpdiLink) -> None:
     assert avrLink.chip != None
-    # ~ debug("beginFlashWrite")
+    #debug("beginFlashWrite")
     avrLink.enableNVMProgramming()
     avrLink.chip.beginFlashWrite(avrLink)
 
@@ -376,10 +364,6 @@ def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: 
     port.connect()
 
     avrLink = port.avrLink
-    chip = port.avrLink.chip
-    assert chip != None
-    assert port.avrLink.chip != None
-
 
     cmd = cmdlist.pop(0).lower()
     # ~ debug("="*20,"command:",cmd,"="*20)
@@ -451,8 +435,6 @@ def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: 
         print(bin(getErrorStatus(port.avrLink)))
     elif cmd == "enableprogramming":
         port.avrLink.enableNVMProgramming()
-    elif cmd == "getsignature":
-        print( [hex(q) for q in getSignature(port.avrLink)] )
     elif cmd == "store":
         offset = int(cmdlist.pop(0),0)
         value = int(cmdlist.pop(0),0)
@@ -462,13 +444,14 @@ def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: 
     elif cmd == "beginflashwrite":
         beginFlashWrite(port.avrLink)
     elif cmd == "finishflashwrite":
-        chip.finishFlashWrite(port.avrLink)
+        assert avrLink.chip
+        avrLink.chip.finishFlashWrite(port.avrLink)
     elif cmd == "setguardtime":
         g = int(cmdlist.pop(0),0)
         setGuardTime(port.avrLink,g)
     elif cmd == "print":
-        start=int(cmdlist.pop(0),0)
         count=int(cmdlist.pop(0),0)
+        start=int(cmdlist.pop(0),0)
         v = readFlash(port.avrLink,start,count)
         linecount=16
         for i in range(0,len(v),linecount):
@@ -476,18 +459,15 @@ def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: 
             tl: list[str] = [f"{q:02x}" for q in sublist]
             ts = " ".join(tl)
             print(f"{start+i:04x} | {ts}")
+    elif cmd == "wave":
+        freq = int(cmdlist.pop(0),0)
+        port.avrLink.WAVE(freq)
     elif cmd == "read":
-        filename = cmdlist.pop(0)
         count = int(cmdlist.pop(0),0)
         offset = int(cmdlist.pop(0),0)
+        filename = cmdlist.pop(0)
         with open(filename,"wb") as fp:
             recvFile(port.avrLink,count=count,fp=fp,offset=offset,multilineOutputFormat=multilineOutputFormat)
-    elif cmd == "updiclock":
-        speed = int(cmdlist.pop(0))
-        port.avrLink.setClock(speed)
-    # ~ elif cmd == "clock":
-        # ~ speed = int(cmdlist.pop(0))
-        # ~ chip.setClock(port.avrLink,speed)
     elif cmd == "verify":
         fileSkip = 0
         flashOffset = 0
@@ -552,18 +532,22 @@ def process_command(port:SerialPort, cmdlist: list[str], multilineOutputFormat: 
 commandHelpText="""
 Commands (all are case insensitive):
 
-    disconnect          Disconnect from UPDI
     erase               Erase all flash & EEPROM
-    print s N           Print N bytes of flash starting at address s
-    read F N A          Read N bytes of flash starting at offset A and
+    print N A           Print N bytes of flash starting at address A
+    read N A F          Read N bytes of flash starting at offset A and
                         save to file F
     reset               Request AVR reset
+    verify [args] F     Verify flash matches file F. Optional arguments:
+                          :o OFFS   Offset in flash
+                          :s NUM    Skip first NUM bytes in file
+    wave f              Output square wave at frequency f on the waveform
+                        pin (default: pin 16). If f is 0, stop the waveform.
     write [args] F      Write file F to flash. Optional arguments:
                           :e        Don't erase flash before writing
                           :o OFFS   Destination address (offset)
                           :s SKIP   Discard SKIP bytes from start of file
                           :u        Don't write unchanged parts of the file
-                          :v        Don't verify data page-by-page
+                          :v        Don't verify data
                           :z SIZE   Write max of SIZE bytes from file
                         If :e is given, only the pages being written
                         are erased. If :e is omitted, no flash is erased.
@@ -571,31 +555,21 @@ Commands (all are case insensitive):
                         the write command, the chip is only erased once.
                         If :v is given, it is recommended to use the verify
                         command to verify the data after writing.
-    verify [args] F     Verify flash matches file F. Optional arguments:
-                          :f OFFS   Offset in flash
-                          :s NUM    Skip first NUM bytes in file
+
 """
 
 debugcommands = """
 The following are lower-level commands useful for testing and debugging.
 
-    backtoback N        Set back to back write delay in microseconds
     beginflashwrite     Begin flash write operation
     break               Send break
-    clock N             Set target CPU clock to N (legal values
-                        depend on the chip)
-    disabledelay        Disable interbyte delay
-    enabledelay         Enable interbyte delay
     enableprogramming   Enable flash programming
     finishflashwrite    End flash write operation
     getsib              Get SIB signature
     geterrorstatus      Get error status from target
-    getsignature        Get target device signature
     setguardtime N      Set UPDI guard time
-    stats               Show raw number of bytes sent and received
-    store A V           Store value V to flash at offset A. Does not
+    store A V           Store value V to flash at address A. Does not
                         erase before writing.
-    updiclock N         Set UPDI clock speed in MHz (N=4, 8, 16, 32)
 
 """
 
@@ -683,25 +657,21 @@ def main() -> None:
     avrLink = UpdiLink.UpdiLink(port=port, chip=chip, gpio=int(args.gpio), updiSpeed=int(args.updispeed),
             updiTimeout=float(args.upditimeout), ignoreSignature=args.ignoresig,
             picoDebug=args.picodebug, guardTime=int(args.guardtime),
-            updiClock=int(args.updiclock), sendDelay=int(args.senddelay)
+            updiClock=int(args.updiclock), sendDelay=int(args.senddelay),
+            disableInterbyteDelay=args.no_rdelay
     )
     port.setUpdiLink(avrLink)
 
     if args.port:
         port.setPortName(args.port)
 
-
-
     port.connect()
+
+    avrLink.portConnected()
 
     backendVersion = port.avrLink.GET_VERSION()
     if backendVersion != EXPECTED_BACKEND_VERSION:
         error(f"Backend version mismatch: Expected {EXPECTED_BACKEND_VERSION:08x} but got {backendVersion:08x}")
-
-    port.avrLink.connectToUPDI()
-
-    if args.no_rdelay:
-        disableInterbyteDelay(avrLink)
 
     try:
         i=0
@@ -711,20 +681,14 @@ def main() -> None:
         sys.exit(0)
     finally:
         #profiling.report()
-
-        # ~ print("DO RESET")
         if 1:
             if not args.no_disconnect:
-                debug("ONEXIT: disconnect")
-                try:
-                    port.avrLink.requestReset()
-                    port.avrLink.disconnect()
-                except UPDITimeoutError:
-                    print("Warning: Could not disconnect on exit")
+                port.avrLink.requestResetAndDisconnect()
 
 
 try:
     main()
 except Exceptions.ProgException as e:
     print(e)
+    raise
     sys.exit(1)

@@ -9,6 +9,11 @@
 #include "pico/status_led.h"
 #include <stdint.h>
 
+//this is defined in the cmakefile, but we add this
+//to remove spurious ide warnings
+#ifndef SERIAL_DEBUG_UART
+#define SERIAL_DEBUG_UART uart1
+#endif
 
 static bool debugOutputEnabled=false;
 
@@ -56,6 +61,8 @@ void dbgprintf(const char* fmt, ...){
     vfprintf(stderr,fmt,vl);
     va_end(vl);
 }
+ 
+
 static const char* hx = "0123456789abcdef";
 void debugOutputString(const char* x){
     if( !debugOutputEnabled)
