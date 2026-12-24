@@ -67,7 +67,7 @@ Write File
 
 To write the binary file "main.bin" (not a .hex file!) from your host computer to the AVR:
 
-    ```python picoupdi.pyz write main.bin```
+    python picoupdi.pyz write main.bin
 
 Port
 ------
