@@ -74,22 +74,22 @@ Port
 
 To specify the serial port, give the --port option. On Windows, it might look something like this:
 
-    ```python picoupdi.pyz --port=COM4 write main.bin```
+    python picoupdi.pyz --port=COM4 write main.bin
 
 On Linux, you might have something like:
 
-    ```python picoupdi.pyz --port=/dev/ttyACM0 write main.bin```
+     python picoupdi.pyz --port=/dev/ttyACM0 write main.bin
 
 Chip
 -------
 
 If picoupdi fails to autodetect your AVR chip type, you can tell it what kind you have:
 
-    ```python picoupdi.pyz --chip=avr16dd14 write main.bin```
+    python picoupdi.pyz --chip=avr16dd14 write main.bin
 
 If the AVR's signature doesn't match what picoupdi expects and you want to proceed anyway:
 
-    ```python picoupdi.pyz --chip=avr16dd14 --ignoresig write main.bin```
+    python picoupdi.pyz --chip=avr16dd14 --ignoresig write main.bin
 
 Speed
 ------
@@ -97,7 +97,7 @@ Speed
 By default, picoupdi uses fairly conservative (but slow) defaults for speed. To go faster, specify
 the --updispeed option. Example:
 
-    ```python picoupdi.pyz --updispeed=115200 write main.bin```
+    python picoupdi.pyz --updispeed=115200 write main.bin
 
 
 There are a number of command line options available; use the
