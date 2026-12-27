@@ -10,7 +10,7 @@ add_compile_options(
 
 add_link_options(-nostdlib)
 
-include($ENV{PICO_SDK_PATH}/pico_sdk_init.cmake)
+include(/usr/local/pico-sdk/pico_sdk_init.cmake)
 
 project(picoupdi)
 

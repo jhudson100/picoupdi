@@ -2,3 +2,5 @@
 // See the LICENSE file for more information.
 
 #pragma once
+
+int isprint(int c);

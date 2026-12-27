@@ -11,6 +11,67 @@
 #include <string.h>
 #include "report.h"
 
+
+
+//for error handling in lieu of exceptions
+enum ErrorType {
+    NO_ERROR=0, PARITY_ERROR=1, FRAME_ERROR=2,
+    PROTOCOL_ERROR=3, TIMEOUT_ERROR=4, VERIFICATION_ERROR=5,
+    INTERNAL_ERROR=6
+};
+
+
+struct ParityError{
+    uint8_t value;
+    uint8_t parity;
+    uint8_t firstStop;
+    uint8_t secondStop;
+};
+
+struct FrameError{
+    uint32_t rawValue;
+};
+
+struct VerificationError{
+    uint32_t index;
+    uint8_t value;
+    uint8_t expected;
+};
+
+struct TimeoutError{
+    uint32_t value;
+};
+
+struct ProtocolError{
+    uint32_t value;
+};
+
+struct InternalError{
+    uint32_t value;
+};
+
+union ErrorInfoData_ {
+    struct ParityError parityError;
+    struct FrameError frameError;
+    struct VerificationError verificationError;
+    struct ProtocolError protocolError;
+    struct TimeoutError timeoutError;
+    struct InternalError internalError;
+};
+
+typedef union ErrorInfoData_ ErrorInfoData;
+
+#define MAX_ERROR_MESSAGE_LENGTH 32
+
+struct ErrorInfo_{
+    enum ErrorType type;
+    char msg[MAX_ERROR_MESSAGE_LENGTH];
+    ErrorInfoData info;
+};
+
+typedef struct ErrorInfo_ ErrorInfo;
+
+
 void responseStart(bool ok){
     outputString("{ \"ok\": ");
     if( ok )
@@ -100,6 +161,46 @@ void responseListEnd(){
 
 }
 
+
+void reportError(ErrorInfo* errorInfo){
+    responseStart(false);
+    responseInt("type",errorInfo->type);
+    responseString("msg", errorInfo->msg);
+    
+
+    switch(errorInfo->type){
+        case PARITY_ERROR:
+            responseInt("parity", errorInfo->info.parityError.parity);
+            responseInt("firstStop",  errorInfo->info.parityError.firstStop);
+            responseInt("secondStop",  errorInfo->info.parityError.secondStop);
+            responseInt("value",  errorInfo->info.parityError.value);
+            break;
+        case FRAME_ERROR:
+            responseInt("rawValue", errorInfo->info.frameError.rawValue);
+            break;
+        case PROTOCOL_ERROR:
+            responseInt("value",  errorInfo->info.protocolError.value);
+            break;
+        case TIMEOUT_ERROR:
+            responseInt("value",  errorInfo->info.timeoutError.value);
+            break;
+        case INTERNAL_ERROR:
+            responseInt("value",  errorInfo->info.internalError.value);
+            break;
+       case VERIFICATION_ERROR:
+            responseInt("index",errorInfo->info.verificationError.index);
+            responseInt("value",errorInfo->info.verificationError.value);
+            responseInt("expected",errorInfo->info.verificationError.expected);
+            break;
+        default:
+            break;
+    }
+
+    responseEnd();
+
+}
+
+
 void success0(void){
     responseStart(true);
     responseEnd();
@@ -121,16 +222,14 @@ void success2(const char* key1, uint32_t value1, const char* key2, uint32_t valu
 }
 
 
-ErrorInfo errorInfo;
-extern jmp_buf errorJumpBuffer;
-
 void copyErrorMessage(char* dest, const char* src){
     copyString(dest,src,MAX_ERROR_MESSAGE_LENGTH);
-    errorInfo.msg[MAX_ERROR_MESSAGE_LENGTH-1] = '\0';
+    dest[MAX_ERROR_MESSAGE_LENGTH-1] = '\0';
 }
  
 
 void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstStop, uint8_t secondStop){
+    ErrorInfo errorInfo;
     errorInfo.type = PARITY_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.parityError.value=value;
@@ -144,10 +243,11 @@ void ParityError(const char* msg, uint8_t value, uint8_t parity, uint8_t firstSt
                 errorInfo.info.parityError.firstStop,
                 errorInfo.info.parityError.secondStop
             );
-    reportError();
+    reportError(&errorInfo);
 }
 
 void FrameError(const char* msg, uint32_t rawValue){
+    ErrorInfo errorInfo;
     errorInfo.type = FRAME_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.frameError.rawValue=rawValue;
@@ -155,34 +255,38 @@ void FrameError(const char* msg, uint32_t rawValue){
         errorInfo.msg,
         errorInfo.info.frameError.rawValue
     );
-    reportError();
+    reportError(&errorInfo);
 }
  
 void ProtocolError(const char* msg, uint32_t value){
+    ErrorInfo errorInfo;
     errorInfo.type = PROTOCOL_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.protocolError.value=value;
-    reportError();
+    reportError(&errorInfo);
 }
 
 void TimeoutError(const char* msg, uint32_t value){
+    ErrorInfo errorInfo;
     errorInfo.type = TIMEOUT_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.timeoutError.value = value;
-    reportError();
+    reportError(&errorInfo);
 }
 
 void VerificationError(const char* msg, uint32_t index, uint8_t value, uint8_t expected){
+    ErrorInfo errorInfo;
     errorInfo.type = VERIFICATION_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.verificationError.index = index;
     errorInfo.info.verificationError.value = value;
     errorInfo.info.verificationError.expected = expected;
-    reportError();
+    reportError(&errorInfo);
 }
 
 
 void InternalError(const char* msg, uint32_t value){
+    ErrorInfo errorInfo;
     errorInfo.type = PROTOCOL_ERROR;
     copyErrorMessage(errorInfo.msg,msg);
     errorInfo.info.internalError.value=value;
@@ -191,48 +295,7 @@ void InternalError(const char* msg, uint32_t value){
                 errorInfo.info.internalError.value,
                 errorInfo.info.internalError.value
             );
-    reportError();
+    reportError(&errorInfo);
 }
 
-void reportError(){
-    responseStart(false);
-    responseInt("type",errorInfo.type);
-    responseString("msg", errorInfo.msg);
-    
-
-    switch(errorInfo.type){
-        case PARITY_ERROR:
-            responseInt("parity", errorInfo.info.parityError.parity);
-            responseInt("firstStop",  errorInfo.info.parityError.firstStop);
-            responseInt("secondStop",  errorInfo.info.parityError.secondStop);
-            responseInt("value",  errorInfo.info.parityError.value);
-            break;
-        case FRAME_ERROR:
-            responseInt("rawValue", errorInfo.info.frameError.rawValue);
-            break;
-        case PROTOCOL_ERROR:
-            responseInt("value",  errorInfo.info.protocolError.value);
-            break;
-        case TIMEOUT_ERROR:
-            responseInt("value",  errorInfo.info.timeoutError.value);
-            break;
-        case INTERNAL_ERROR:
-            responseInt("value",  errorInfo.info.internalError.value);
-            break;
-       case VERIFICATION_ERROR:
-            responseInt("index",errorInfo.info.verificationError.index);
-            responseInt("value",errorInfo.info.verificationError.value);
-            responseInt("expected",errorInfo.info.verificationError.expected);
-            break;
-        default:
-            break;
-    }
-
-    responseEnd();
-
-}
-
-
-void resetError(){
-    errorInfo.type = NO_ERROR;
-}
+ 

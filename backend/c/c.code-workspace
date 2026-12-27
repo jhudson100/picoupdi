@@ -6,7 +6,9 @@
 	],
 	"settings": {
 		"C_Cpp.default.includePath": [
-			"${env:PICO_SDK_PATH}/**"
-		]
+			"${env:PICO_SDK_PATH}/**",
+			"/usr/local/pico-sdk/**"
+		],
+		"C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools"
 	}
 }

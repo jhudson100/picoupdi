@@ -3,7 +3,7 @@
 
 
 
-#include "tusb.h"
+#include <tusb.h>
 #include "pico/async_context_threadsafe_background.h"
 #include "hardware/gpio.h"
 #include "pico/status_led.h"
@@ -209,42 +209,58 @@ void tud_mount_cb(void){
 void tud_umount_cb(void){
 }
 
-
+//since we can't set uart params in irq context and since
+//line coding callback is called from irq context,
+//we must make a note of the changes so they can be set
+//by the main code if needed
+static uint32_t baud ;
+static uint32_t stop_bits ;
+static uint32_t data_bits;
+static uart_parity_t parity;
+static bool uartChangePending=false;
+bool getUpdatedUartParameters(uint32_t* baud_, uint32_t* stopb_, uint32_t* par_, uint32_t* data_){
+    async_context_acquire_lock_blocking(&asyncContext.core);
+    bool rv;
+    if( uartChangePending){
+        *baud_=baud;
+        *stopb_=stop_bits;
+        *par_=parity;
+        *data_=data_bits;
+        uartChangePending=false;
+        rv = true;
+    } else {
+        rv = false;
+    }
+    async_context_release_lock(&asyncContext.core);
+    return rv;
+}
 //called by tud_task when line parameters change
-void tud_cdc_line_coding_cb( uint8_t interface, cdc_line_coding const* conf ){
+void tud_cdc_line_coding_cb( uint8_t interface, cdc_line_coding_t const* conf ){
     if( interface != SERIAL_MONITOR_INTERFACE )
         return;
-    uint32_t baud = conf->bit_rate;
-    uint32_t stopbits = conf->stop_bits;    //0=1, 1=1.5, 2=2
-    uint32_t parity = conf->parity; //0=none, 1=odd, 2=even, 3=mark, 4=space
-    uint32_t data = conf->data_bits; //5-8
-    
-    if( data < 5 || data > 8 )
+   
+    baud = conf->bit_rate;
+    stop_bits = conf->stop_bits;    //0=1, 1=1.5, 2=2
+    parity = conf->parity; //0=none, 1=odd, 2=even, 3=mark, 4=space
+    data_bits = conf->data_bits; //5-8
+
+    if( data_bits < 5 || data_bits > 8 )
         return;
     if( stop_bits== 1 )
         return;
     if( stop_bits == 0 )
         stop_bits = 1;
-    uart_parity_t p;
     switch(parity){
         case 0:
-            p = UART_PARITY_NONE; break;
+            parity = UART_PARITY_NONE; break;
         case 1:
-            p = UART_PARITY_ODD; break;
+            parity = UART_PARITY_ODD; break;
         case 2:
-            p = UART_PARITY_EVEN; break;
+            parity = UART_PARITY_EVEN; break;
         default:
             return;
     }
-        
-    #error can't call these in interrupt context
-    uart_set_fifo_enabled(SERIAL_MONITOR_UART, false);
-    uart_set_irqs_enabled(SERIAL_MONITOR_UART, false,false);
-    uart_set_format(SERIAL_MONITOR_UART, data, stop_bits, p ); 
-    uart_set_fifo_enabled(SERIAL_MONITOR_UART, true);
-    uart_set_irqs_enabled(SERIAL_MONITOR_UART, true, true);
-    
-    
+    uartChangePending=true;
 }
 
 
@@ -403,14 +419,7 @@ void initUSB(){
     uart_set_irqs_enabled(SERIAL_MONITOR_UART, true,true);
 
 }
-
-
-void setSerialBaudRate(unsigned rate){
-    uart_set_irqs_enabled(SERIAL_MONITOR_UART, false,false);
-    uart_tx_wait_blocking(SERIAL_MONITOR_UART);
-    uart_set_baudrate(SERIAL_MONITOR_UART, rate);
-    uart_set_irqs_enabled(SERIAL_MONITOR_UART, true,true);
-}
+ 
 
 
 void outputChar(char c){
@@ -424,11 +433,8 @@ void outputString(const char* s){
     }
 }
 
-char readChar(){
-    char c;
-    while( !ringBufferTake(&asyncContext,&fromHostToUpdi,&c)){
-    }
-    return c;
+bool pollUpdiChar(char* c){
+    return ringBufferTake(&asyncContext,&fromHostToUpdi,c);
 }
 
 

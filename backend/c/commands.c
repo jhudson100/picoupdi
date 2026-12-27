@@ -69,34 +69,7 @@ char* nextToken(char* toScan){
     // DEBUGSTR("nextToken(): rest=",p);
     return ret;
 }
- 
-//read line into p and terminate with null (newline
-//is not stored). maxLength = total length of buffer,
-//including null byte. If newline is not encountered
-//before buffer is exhausted, return false.
-bool readLine(char* p, unsigned maxLength){
-    char* op = p;
-    while(1){
-        if( maxLength == 0 )
-            return false;
-
-        char c = readChar();
-
-        if( c == '\r' ){
-            //ignore
-            dbgprintf("ignore \\r\n");
-        } else if( c == '\n' ){
-            *p='\0';
-            dbgprintf("returning true, %s\n",op);
-            return true;
-        } else {
-            *p = c;
-            p++;
-            maxLength--;
-        }
-    }
-}
-
+  
 bool sendBlockOfDataBack( const uint8_t* block, uint16_t size ){
     responseStart(true);
     responseStringStart("data");
@@ -449,18 +422,18 @@ bool CMD_STS_W(){
     return true;
 }
 
-void CMD_SERIAL(){
-    //set speed of serial monitor
-    //SERIAL baud
-    char* p = nextToken(0);
-    if(!p){
-        ProtocolError("No baud rate",0);
-        return;
-    }
-    setSerialBaudRate(stringToUnsigned(p));
-    success0();
-    return;
-}
+// void CMD_SERIAL(){
+//     //set speed of serial monitor
+//     //SERIAL baud
+//     char* p = nextToken(0);
+//     if(!p){
+//         ProtocolError("No baud rate",0);
+//         return;
+//     }
+//     setSerialBaudRate(stringToUnsigned(p));
+//     success0();
+//     return;
+// }
 
 void CMD_DEBUG(){
     //enable debug output
@@ -495,22 +468,8 @@ bool CMD_WAVE(){
     }
 }
 
-void processLine()
+void processLine(char* line)
 {
-    static char line[MAX_LINE_LENGTH];
-
-    dbgprintf("readline()...\n");
-    bool ok = readLine(line,MAX_LINE_LENGTH);
-    dbgprintf("readline() gave %d\n",ok);
-
-    if(!ok){
-        dbgprintf("Line is too long\n");
-        ProtocolError("Line is too long",0);
-        return;
-    }
-
-    dbgprintf("Got line: %s\n",line);
-
     char* action = nextToken(line);
     if(!action){
         dbgprintf("Bad action\n");
@@ -541,7 +500,7 @@ void processLine()
     ELSEIF( BREAK )
     ELSEIF( KEY )
     ELSEIF( SIB )
-    ELSEIF( SERIAL )
+    //ELSEIF( SERIAL )
     ELSEIF( WAVE )
     ELSEIF( DEBUG )
     else {
@@ -549,6 +508,10 @@ void processLine()
         return;
     }
     dbgprintf("Command processed\n");
+}
+
+void outputPrompt(){
+    outputString("\r\n@@>");
 }
 
 void commandLoop(){
@@ -559,8 +522,50 @@ void commandLoop(){
     delay_ms(250);  //bootup LED time
     status_led_set_state(0);
 
+
     while(1){
-        outputString("\r\n@@>");
-        processLine();
+        outputPrompt();
+
+        static char line[MAX_LINE_LENGTH+1];
+        unsigned lineIndex=0;
+        //polling loop
+        while(1){
+
+            char c;
+            if( pollUpdiChar(&c)){
+                if( c == '\r' ){
+                    //ignore
+                } else if( c == '\n' ){
+                    if( lineIndex >= MAX_LINE_LENGTH ){
+                        ProtocolError("Line is too long",lineIndex);
+                    } else {
+                        line[lineIndex] = '\0';
+                        processLine(line);
+                    }
+                    lineIndex=0;
+                    outputPrompt();
+                } else {
+                    if( lineIndex >= MAX_LINE_LENGTH ){
+                        ProtocolError("Line is too long",lineIndex);
+                    } else {
+                        line[lineIndex] = c;
+                        lineIndex++;
+                    }
+                }
+            }
+
+            uint32_t baud,stopb,parity,datab;
+            if(getUpdatedUartParameters(&baud,&stopb,&parity,&datab)){
+                //can't call these in interrupt context, so
+                //we must do them here
+                uart_set_fifo_enabled(SERIAL_MONITOR_UART, false);
+                uart_set_irqs_enabled(SERIAL_MONITOR_UART, false,false);
+                uart_set_baudrate(SERIAL_MONITOR_UART, baud);
+                uart_set_format(SERIAL_MONITOR_UART, datab, stopb, parity ); 
+                uart_set_fifo_enabled(SERIAL_MONITOR_UART, true);
+                uart_set_irqs_enabled(SERIAL_MONITOR_UART, true, true);
+            }
+        } //end periodic task loop
+
     }
 }

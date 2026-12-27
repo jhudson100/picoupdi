@@ -5,8 +5,9 @@
 #pragma once
 
 void initUSB();
-void setSerialBaudRate(unsigned baud);
+// void setSerialBaudRate(unsigned baud);
 void outputChar(char c);
 void outputString(const char* s);
-char readChar();
+bool pollUpdiChar(char* c);
 void readData(void* p, unsigned count);
+bool getUpdatedUartParameters(uint32_t* baud_, uint32_t* stopb_, uint32_t* par_, uint32_t* data_);

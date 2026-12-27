@@ -3,14 +3,17 @@
         {
             "name": "Linux",
             "includePath": [
-                "${workspaceFolder}/**",
-                "${env:PICO_SDK_PATH}/**"
+                "${workspaceFolder}",
+                "${workspaceFolder}/build/**",
+                "${workspaceFolder}/clib/**",
+                "/usr/local/pico-sdk/**"
             ],
             "defines": [],
-            "compilerPath": "/usr/bin/clang",
+            "compilerPath": "/usr/bin/arm-none-eabi-gcc",
             "cStandard": "c23",
             "cppStandard": "c++23",
-            "intelliSenseMode": "linux-clang-x64"
+            "intelliSenseMode": "linux-gcc-arm",
+            "mergeConfigurations": true
         }
     ],
     "version": 4
