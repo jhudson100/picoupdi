@@ -209,6 +209,45 @@ void tud_mount_cb(void){
 void tud_umount_cb(void){
 }
 
+
+//called by tud_task when line parameters change
+void tud_cdc_line_coding_cb( uint8_t interface, cdc_line_coding const* conf ){
+    if( interface != SERIAL_MONITOR_INTERFACE )
+        return;
+    uint32_t baud = conf->bit_rate;
+    uint32_t stopbits = conf->stop_bits;    //0=1, 1=1.5, 2=2
+    uint32_t parity = conf->parity; //0=none, 1=odd, 2=even, 3=mark, 4=space
+    uint32_t data = conf->data_bits; //5-8
+    
+    if( data < 5 || data > 8 )
+        return;
+    if( stop_bits== 1 )
+        return;
+    if( stop_bits == 0 )
+        stop_bits = 1;
+    uart_parity_t p;
+    switch(parity){
+        case 0:
+            p = UART_PARITY_NONE; break;
+        case 1:
+            p = UART_PARITY_ODD; break;
+        case 2:
+            p = UART_PARITY_EVEN; break;
+        default:
+            return;
+    }
+        
+    #error can't call these in interrupt context
+    uart_set_fifo_enabled(SERIAL_MONITOR_UART, false);
+    uart_set_irqs_enabled(SERIAL_MONITOR_UART, false,false);
+    uart_set_format(SERIAL_MONITOR_UART, data, stop_bits, p ); 
+    uart_set_fifo_enabled(SERIAL_MONITOR_UART, true);
+    uart_set_irqs_enabled(SERIAL_MONITOR_UART, true, true);
+    
+    
+}
+
+
 //called by tud_task in async context when line state changes
 void tud_cdc_line_state_cb(uint8_t interface, bool dtr, bool rts){
     switch(interface){
