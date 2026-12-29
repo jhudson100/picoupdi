@@ -29,13 +29,10 @@ build-w:
 	cd build-w && env PICO_SDK_PATH=$(SDK) CYW43=pico_cyw43_arch_none make
 
 dist: clean
-	$(MAKE) conf
-	$(MAKE) build
-	$(MAKE) conf-w
-	$(MAKE) build-w
-
-	mv build/picoupdi.uf2 ../
-	mv build-w/picoupdi.uf2 ../picoupdi-w.uf2
+	$(MAKE) -j2 conf conf-w
+	$(MAKE) -j6 build build-w
+	cp build/picoupdi.uf2 ../../picoupdi-pico.uf2
+	cp build-w/picoupdi.uf2 ../../picoupdi-pico_w.uf2
 
 conf:
 	mkdir -p build
