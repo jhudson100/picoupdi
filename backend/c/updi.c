@@ -8,7 +8,6 @@
 #include "pico/stdlib.h"
 #include "pio.h"
 #include "report.h"
-#include "pico/status_led.h"
 #include "try.h"
 
 // static unsigned bitRate = DEFAULT_BIT_RATE;
@@ -78,11 +77,11 @@ bool recvByte(uint8_t* ch) {
 
     DEBUG("recvByte()");
 
-    status_led_set_state(true);
+    ledState(true);
     uint32_t sdata;
 
     if(!pioGet(&sdata,updiReceiveTimeout)){
-        status_led_set_state(false);
+        ledState(false);
         if( sdata == 0xffffffff ){
             DEBUG("===========RECEIVE TIMEOUT===============");
             //See if we can retrieve an error condition from the AVR
@@ -113,7 +112,7 @@ bool recvByte(uint8_t* ch) {
         }
     }
 
-    status_led_set_state(false);
+    ledState(false);
 
 
     //sdata also has start bit

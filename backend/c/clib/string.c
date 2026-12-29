@@ -11,8 +11,8 @@ int strlen(const char* s){
 }
  
 void memMoveEndToStart(void* dv, const void* sv, unsigned count){
-    char* d = (char*) dv + count;
-    char* s = (char*) sv + count;
+    char* d = (char*) dv + count-1;
+    char* s = (char*) sv + count-1;
     while(count>0){
         *d=*s;
         d--;
@@ -41,7 +41,7 @@ void* memmove(void* dv, const void* sv, unsigned count){
         //s>d
         memMoveStartToEnd(dv,sv,count);
     }
-    return d;
+    return dv;
 }
 
 int strncmp(const char* s, const char* t, unsigned count){

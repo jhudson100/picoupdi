@@ -12,8 +12,8 @@
 
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
-#include "pico/status_led.h"
 #include "hardware/pwm.h"
+
 
 #include "report.h"
 #include "scratchspace.h"
@@ -26,17 +26,19 @@
 
 
 int main(){
-    
-    status_led_init();
 
     //set system clock to 100MHz
     //false=don't halt if we can't get there exactly
     set_sys_clock_khz(SYSTEM_CLOCK_MHZ*1000,false);
-
-    stdio_init_all();
+  
     initSerialDebugConsole();
     
+    stdio_init_all();
+ 
+    ledInit();
+    
     initUSB();
+
     if(!pioInit()){
         dbgprintf("pioInit failed\n");
     }

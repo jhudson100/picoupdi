@@ -113,7 +113,7 @@ void responseInt(const char* key, uint32_t value){
     outputString(", \"");
     outputString(key);
     outputString("\": ");
-    char buff[10];      //4 billion = 10 characters with trailing null.
+    char buff[11];      //4 billion = 10 characters with trailing null.
     unsignedToString(value,buff,sizeof(buff));
     outputString(buff);
 }

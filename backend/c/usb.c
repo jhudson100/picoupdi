@@ -6,7 +6,6 @@
 #include <tusb.h>
 #include "pico/async_context_threadsafe_background.h"
 #include "hardware/gpio.h"
-#include "pico/status_led.h"
 
 #include "conf.h"
 #include "RingBuffer.h"
@@ -147,7 +146,6 @@ static void periodicTask(async_context_t* ctx, async_at_time_worker_t* w){
     // if(ledtick == 250 ){
     //     ledstate = !ledstate;
     //     ledtick=0;
-    //     status_led_set_state(ledstate);
     // }
     tud_task();
 

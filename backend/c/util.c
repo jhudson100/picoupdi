@@ -6,8 +6,18 @@
 #include <stdio.h>
 #include "conf.h"
 #include "pico/stdlib.h"
-#include "pico/status_led.h"
 #include <stdint.h>
+#include "report.h"
+
+#if IS_PICO == 1
+    #include "pico/status_led.h"        //pico only
+#elif IS_PICO_W == 1
+    #include "pico/cyw43_arch.h"
+    #include "pico/status_led.h"        //pico only
+#else
+    #error
+#endif
+
 
 //this is defined in the cmakefile, but we add this
 //to remove spurious ide warnings
@@ -15,7 +25,47 @@
 #define SERIAL_DEBUG_UART uart1
 #endif
 
+
 static bool debugOutputEnabled=false;
+
+void fatal(const char* msg){ 
+    unsigned counter=0;
+    while(1){
+        if(counter == 0 ){
+            fputs(msg,stderr);  
+            responseStart(false);
+            responseString("fatal",msg);
+            responseEnd();
+        }
+        counter++;
+        if( counter == 10 )
+            counter=0;
+        ledState(true);
+        sleep_ms(100);
+        ledState(false);
+        sleep_ms(100);
+    }
+}
+void ledInit(){
+    #if IS_PICO_W == 1
+        cyw43_arch_init();
+        status_led_init_with_context(cyw43_arch_async_context());
+    #else
+        status_led_init();
+    #endif
+}
+
+void ledState(bool on){
+    dbgprintf("ledState %d",on);
+    #if IS_PICO_W == 1
+        status_led_set_state(on);
+    #else
+        status_led_set_state(on);
+    #endif
+    dbgprintf("did ledState %d",on);
+    
+}
+    
 
 void OUTPUTBASE10(unsigned v){
     if( v == 0 ){
@@ -200,7 +250,7 @@ bool unsignedToString(uint32_t value, char buff[], unsigned len){
     }
     if( value == 0 ){
         buff[0]='0';
-        buff[1]=0;
+        buff[1]='\0';
         return true;
     }
     char* p = buff;
@@ -210,37 +260,25 @@ bool unsignedToString(uint32_t value, char buff[], unsigned len){
     while( divisor > 0 ){
         unsigned q = value / divisor;
         unsigned r = value % divisor;
-        if( q == 0 ){
-            if(printed){
-                if( p < end ){
-                    *p = '0';
-                    p++;
-                } else {
-                    *(end-1) = 0;
-                    return false;
-                }
-            } else {
-            }
-        } else {
-            if( p < end ){
-                *p = '0' + q;
-                p++;
-                printed=true;
-            } else {
-                *(end-1) = 0;
+        if( q != 0 || (q==0 && printed )){
+            if( p >= end ){
+                buff[0]=0;
                 return false;
             }
+            *p = '0' + q;
+            p++;
+            printed=true;
         }
         divisor /= 10;
         value = r;
-    }
-    if( p < end ){
-        *p = '\0';
-        return true;
-    } else {
-        *(end-1) = 0;
+    } //end while divisor > 0
+    
+    if( p >= end ){
+        buff[0]=0;
         return false;
     }
+    *p = '\0';
+    return true;
 }
 
 bool intToString(int32_t value, char buff[], unsigned len)

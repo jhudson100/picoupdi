@@ -9,7 +9,10 @@
 #include "pico/stdlib.h"
 #include "usb.h"
 
-void resetAVR();
+void ledInit();
+void ledState(bool on);
+// void resetAVR();
+void fatal(const char* msg);
 
 static
 inline unsigned min(unsigned a, unsigned b){

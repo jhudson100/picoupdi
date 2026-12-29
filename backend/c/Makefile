@@ -39,11 +39,11 @@ dist: clean
 
 conf:
 	mkdir -p build
-	env PICO_SDK_PATH=$(SDK) CYW43= cmake $(DEBUG) -S . -B build
+	env PICO_SDK_PATH=$(SDK) CYW43= cmake -DPICO_BOARD=pico $(DEBUG) -S . -B build
 
 conf-w:
 	mkdir -p build-w
-	env PICO_SDK_PATH=$(SDK) CYW43=pico_cyw43_arch_none cmake -DPICO_BOARD=pico_w $(DEBUG) -S . -B build-w
+	env PICO_SDK_PATH=$(SDK) CYW43= cmake -DPICO_BOARD=pico_w $(DEBUG) -S . -B build-w
 
 #use picotool; requires stdio usb to be enabled
 pflash: all

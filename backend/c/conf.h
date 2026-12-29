@@ -7,7 +7,7 @@
 
 #define F_CPU 100'000'000ULL
 #define SYSTEM_CLOCK_MHZ 100
-#define BACKEND_VERSION 0x2658
+#define BACKEND_VERSION 2'026'122'800
 
 //UART for serial debug console
 //use definitions from CMakeLists.txt

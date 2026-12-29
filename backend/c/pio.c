@@ -13,14 +13,17 @@
 static_assert(sizeof(sendPio_program_instructions) < 32*2);
 static_assert(sizeof(recvPio_program_instructions) + sizeof(wavePio_program_instructions) < 32*2);
 
-static PIO pioT = pio0;     //transmit to avr
-static uint stateMachineT=0;
+//On Pico-W, system claims a pio+sm to talk to cyw chip, so we must explicitly
+//claim the resources we want.
 
-static PIO pioR = pio1;     //recv from avr
-static uint stateMachineR=0;
+static PIO pioT;     //transmit to avr
+static uint stateMachineT=-1;
 
-static PIO pioW= pio1;      //waveform generation
-static uint stateMachineW=1;
+static PIO pioR;     //recv from avr
+static uint stateMachineR=-1;
+
+static PIO pioW;      //waveform generation
+static uint stateMachineW=-1;
 
 static uint offsetT;
 static uint offsetR;
@@ -122,12 +125,11 @@ bool startWaveformPio(unsigned freq, unsigned* actualFreq){
 
 //these are done once at bootup
 bool pioInit(){
-    offsetT = pio_add_program(pioT,&sendPio_program);
-    offsetR = pio_add_program(pioR,&recvPio_program);
-    offsetW = pio_add_program(pioW,&wavePio_program);
-    if( offsetT < 0 || offsetR < 0 || offsetW < 0 ){
-        fputs("Bad pio offset\n",stdout);
-        return false;
+    bool okT = pio_claim_free_sm_and_add_program(&sendPio_program, &pioT, &stateMachineT, &offsetT);
+    bool okR = pio_claim_free_sm_and_add_program(&recvPio_program, &pioR, &stateMachineR, &offsetR);
+    bool okW = pio_claim_free_sm_and_add_program(&wavePio_program, &pioW, &stateMachineW, &offsetW);
+    if( !okT || !okR || !okW ){
+        fatal("Cannot load PIO programs\n");
     }
     dbgprintf("pioInit OK\n");
     return true;
@@ -405,22 +407,6 @@ bool pioNewTransaction(){
     
     restartDMA();
     return true;
-
-
-    // absolute_time_t deadline = make_timeout_time_ms(1000);
-    // do{
-    //     if( time_reached(deadline) ){
-    //         return false;
-    //     }
-    //     DEBUG("CLEARING recv fifo");
-    //     while(pio_sm_get_rx_fifo_level(pioR,stateMachineR)){
-    //         uint32_t v = pio_sm_get_blocking(pioR,stateMachineR);
-    //         DEBUGU32("CLEAR FIFO: GOT",v);
-    //     }
-    //     //ensure any in-progress communication completes
-    //     #warning should reduce this
-    //     delay_ms(1);
-    // } while( pio_sm_get_rx_fifo_level(pioR,stateMachineR) > 0 );
 
 }
  

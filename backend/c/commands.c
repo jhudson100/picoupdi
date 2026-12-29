@@ -11,7 +11,6 @@
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
 #include "hardware/pwm.h"
-#include "pico/status_led.h"
 
 #include "report.h"
 #include "scratchspace.h"
@@ -518,9 +517,9 @@ void commandLoop(){
 
     fputs("Entering command loop\n",stdout);
 
-    status_led_set_state(1);
+    ledState(1);
     delay_ms(250);  //bootup LED time
-    status_led_set_state(0);
+    ledState(0);
 
 
     while(1){
@@ -529,13 +528,21 @@ void commandLoop(){
         static char line[MAX_LINE_LENGTH+1];
         unsigned lineIndex=0;
         //polling loop
+        char prevc=0;
+        char c=0;
         while(1){
-
-            char c;
             if( pollUpdiChar(&c)){
-                if( c == '\r' ){
-                    //ignore
-                } else if( c == '\n' ){
+                // dbgprintf("Got char: %d = %c\n",c,c);
+                if( prevc == '\r' && c == '\n' ){
+                    //treat \r\n as just \r: Ignore the \n
+                    //entirely. We already dealt with the \r.
+                    prevc=0;
+                    continue;
+                } else{
+                    prevc=c;
+                }
+
+                if( c == '\r' || c=='\n'){
                     if( lineIndex >= MAX_LINE_LENGTH ){
                         ProtocolError("Line is too long",lineIndex);
                     } else {
@@ -543,6 +550,7 @@ void commandLoop(){
                         processLine(line);
                     }
                     lineIndex=0;
+                    dbgprintf("Outputting prompt\n");
                     outputPrompt();
                 } else {
                     if( lineIndex >= MAX_LINE_LENGTH ){
@@ -556,6 +564,8 @@ void commandLoop(){
 
             uint32_t baud,stopb,parity,datab;
             if(getUpdatedUartParameters(&baud,&stopb,&parity,&datab)){
+                dbgprintf("Updating uart parameters: %d %d %d %d\n",
+                    baud,datab,stopb,parity);
                 //can't call these in interrupt context, so
                 //we must do them here
                 uart_set_fifo_enabled(SERIAL_MONITOR_UART, false);
@@ -564,6 +574,7 @@ void commandLoop(){
                 uart_set_format(SERIAL_MONITOR_UART, datab, stopb, parity ); 
                 uart_set_fifo_enabled(SERIAL_MONITOR_UART, true);
                 uart_set_irqs_enabled(SERIAL_MONITOR_UART, true, true);
+                dbgprintf("uart updated\n");
             }
         } //end periodic task loop
 

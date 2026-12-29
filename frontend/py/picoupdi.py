@@ -51,7 +51,7 @@ import chips
 import AVR16EB14
 import AVR32DD20
 
-EXPECTED_BACKEND_VERSION = 0x2658
+EXPECTED_BACKEND_VERSION = 2026122800
 prevLineLength=0
 def printProgress(multilineOutputFormat: bool, now: int, goal: int, extraText:str="") -> None:
     global prevLineLength
